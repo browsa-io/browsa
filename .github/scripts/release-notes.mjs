@@ -40,11 +40,13 @@ export function parseTag(tag) {
 }
 
 /** The lines under "## <version> ..." up to the next "## " heading, and the heading itself. */
-export function sectionOf(changelog, version) {
+export function sectionOf(changelog, version, prefer = null) {
   const lines = changelog.split(/\r?\n/);
   const esc = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const head = new RegExp(`^##\\s+\\[?v?${esc}\\]?(?=\\s|$)`);
-  const start = lines.findIndex((l) => head.test(l));
+  // Two packages can share a version number: prefer the section whose heading covers this package.
+  let start = prefer ? lines.findIndex((l) => head.test(l) && prefer(l.replace(/^##\s+/, "").trim())) : -1;
+  if (start < 0) start = lines.findIndex((l) => head.test(l));
   if (start < 0) return null;
   let end = lines.findIndex((l, i) => i > start && /^##\s/.test(l));
   if (end < 0) end = lines.length;
@@ -65,7 +67,7 @@ export function releaseNotes(tag, root = process.cwd()) {
   const file = path.join(root, pkg.changelog);
   let text;
   try { text = readFileSync(file, "utf-8"); } catch { throw new Error(`${pkg.changelog} is missing: add it with a "## ${version}" section`); }
-  const section = sectionOf(text, version);
+  const section = sectionOf(text, version, (h) => headingCovers(h, key));
   if (!section || !section.body) throw new Error(`${pkg.changelog} has no "## ${version}" section: write the release notes there first`);
   if (!headingCovers(section.heading, key)) {
     throw new Error(`"## ${section.heading}" in ${pkg.changelog} is for another package, not ${pkg.name} (${pkg.registry})`);

@@ -2,7 +2,7 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
-## 0.8.0 (npm and PyPI `browsa`, new npm package `create-browsa-app` 0.1.0), 2026-11-29
+## 0.8.0 (npm `browsa` and PyPI `browsa`, new npm package `create-browsa-app` 0.1.0), 2026-11-29
 
 ### Added
 
