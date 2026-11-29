@@ -1137,3 +1137,19 @@ def test_connect_fallback_is_the_cdp_host():
     assert out["cdp_http"] == "https://cdp.browsa.io/api/v1/cdp/p1"
     assert out["cdp_url"] == "wss://cdp.browsa.io/api/v1/cdp/p1/ws/page/..."
     assert "browsa.io/api" not in out["snippet"].replace("cdp.browsa.io/api", "")
+
+
+def test_scrape_and_extract_send_page_ready_waits():
+    from browsa import Client
+    c = Client(api_key="agt_live_test")
+    c._t = _RecordingTransport({"url": "https://x", "ready": {"mode": "stable", "waited_ms": 5, "deadline_hit": False}})
+    out = c.scrape("https://x", wait_until="stable", wait_for="#results", wait_ms=20000,
+                   wait_for_response={"url_contains": "/api/search", "status": 200})
+    assert out["ready"]["deadline_hit"] is False
+    body = c._t.calls[0][2]
+    assert body == {"url": "https://x", "wait_until": "stable", "wait_for": "#results", "wait_ms": 20000,
+                    "wait_for_response": {"url_contains": "/api/search", "status": 200}}
+    c.extract("https://x", prompt="title", wait_until="load")
+    assert c._t.calls[1][2] == {"url": "https://x", "prompt": "title", "wait_until": "load"}
+    c.scrape("https://x")
+    assert c._t.calls[2][2] == {"url": "https://x"}

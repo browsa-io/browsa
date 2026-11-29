@@ -167,3 +167,131 @@ test("help has no em dashes", async () => {
   assert.match(stdout, /^browsa: real browsers for AI agents/);
   assert.ok(!stdout.includes("—"));
 });
+
+// ── fetch and browser commands ───────────────────────────────────────
+
+const cliEnv = (base, ...args) =>
+  run("node", ["dist/cli.js", ...args, "--base", base], { env: cleanEnv() });
+const fails = async (base, ...args) => {
+  try { await cliEnv(base, ...args); } catch (e) { return e; }
+  assert.fail("expected a non-zero exit");
+};
+
+test("fetch prints only the markdown and sends formats and wait_ms", async () => {
+  await withRecordingMock((m, p) => (m === "POST" && p === "/v1/quick/scrape" ? { url: "https://e.x/", markdown: "# Hi", html: "<h1>Hi</h1>", text: "Hi" } : null), async (base, calls) => {
+    const { stdout } = await cliEnv(base, "fetch", "https://e.x/", "--wait-ms", "500");
+    assert.equal(stdout, "# Hi\n");
+    assert.deepEqual(calls[0].body, { url: "https://e.x/", formats: ["markdown"], wait_ms: 500 });
+    const t = await cliEnv(base, "fetch", "https://e.x/", "--format", "text");
+    assert.equal(t.stdout, "Hi\n");
+    assert.deepEqual(calls[1].body.formats, ["text"]);
+  });
+});
+
+test("fetch sends --wait-until and --wait-for", async () => {
+  await withRecordingMock((m, p) => (m === "POST" && p === "/v1/quick/scrape" ? { url: "https://e.x/", markdown: "# Hi" } : null), async (base, calls) => {
+    await cliEnv(base, "fetch", "https://e.x/", "--wait-until", "stable", "--wait-for", "#results");
+    assert.deepEqual(calls[0].body, { url: "https://e.x/", formats: ["markdown"], wait_until: "stable", wait_for: "#results" });
+    // networkidle is the API's other name for stable: passed through as sent.
+    await cliEnv(base, "fetch", "https://e.x/", "--wait-until", "networkidle");
+    assert.equal(calls[1].body.wait_until, "networkidle");
+    assert.equal((await fails(base, "fetch", "https://e.x/", "--wait-until", "soon")).code, 2);
+    assert.equal((await fails(base, "fetch", "https://e.x/", "--wait-for")).code, 2);
+  });
+});
+
+test("fetch --out writes a file and --json prints the response", async () => {
+  const { mkdtempSync, readFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const file = join(mkdtempSync(join(tmpdir(), "browsa-cli-")), "page.md");
+  await withMock({ "POST /v1/quick/scrape": { url: "https://e.x/", markdown: "# Hi" } }, async (base) => {
+    const w = await cliEnv(base, "fetch", "https://e.x/", "--out", file);
+    assert.equal(w.stdout, "");
+    assert.equal(readFileSync(file, "utf8"), "# Hi");
+    const j = await cliEnv(base, "fetch", "https://e.x/", "--json");
+    assert.equal(JSON.parse(j.stdout).markdown, "# Hi");
+  });
+});
+
+test("fetch rejects bad arguments, blocked pages and API errors", async () => {
+  await withMock({ "POST /v1/quick/scrape": { blocked: true, error_code: "BLOCKED", error_message: "wall page" } }, async (base) => {
+    assert.equal((await fails(base, "fetch")).code, 2);
+    assert.equal((await fails(base, "fetch", "https://e.x/", "--format", "pdf")).code, 2);
+    assert.equal((await fails(base, "fetch", "https://e.x/", "--wait-ms", "abc")).code, 2);
+    const blocked = await fails(base, "fetch", "https://e.x/");
+    assert.equal(blocked.code, 1);
+    assert.match(blocked.stderr, /^error: wall page \(BLOCKED\)\n/);
+  });
+  await withMock({}, async (base) => {
+    const e = await fails(base, "fetch", "https://e.x/");
+    assert.equal(e.code, 1);
+    assert.equal(e.stdout, "");
+    assert.match(e.stderr, /^error: no mock/);
+  });
+});
+
+test("browser create prints id, connect and live; --ttl sends seconds", async () => {
+  await withRecordingMock((m, p) => (m === "POST" && p === "/v1/agents" ? { id: "agt_1", cdp_url: "wss://x/ws/page/p1", live_url: "https://live/x" } : null), async (base, calls) => {
+    const { stdout } = await cliEnv(base, "browser", "create", "--ttl", "600");
+    assert.equal(stdout, "id: agt_1\nconnect: wss://x/ws/page/p1\nlive: https://live/x\n");
+    assert.equal(calls[0].body.ttl, "600s");
+    const j = await cliEnv(base, "browser", "create", "--json");
+    assert.equal(JSON.parse(j.stdout).id, "agt_1");
+  });
+  await withMock({}, async (base) => {
+    assert.equal((await fails(base, "browser", "create", "--ttl", "soon")).code, 2);
+    assert.equal((await fails(base, "browser", "create")).code, 1);
+  });
+});
+
+test("browser list, get and stop", async () => {
+  await withRecordingMock((m, p) => {
+    if (m === "GET" && p === "/v1/agents") return { agents: [{ id: "agt_1", status: "running", mode: "burner", expires_at: "2026-12-01T00:00:00Z" }] };
+    if (m === "GET" && p === "/v1/agents/agt_1") return { id: "agt_1", status: "running", live_url: "https://live/x" };
+    if (m === "DELETE" && p === "/v1/agents/agt_1") return { ok: true };
+    return null;
+  }, async (base, calls) => {
+    assert.equal((await cliEnv(base, "browser", "list")).stdout.trim(), "agt_1  running  burner  2026-12-01T00:00:00Z");
+    assert.equal(JSON.parse((await cliEnv(base, "browser", "list", "--json")).stdout)[0].id, "agt_1");
+    assert.equal((await cliEnv(base, "browser", "get", "agt_1")).stdout, "id: agt_1\nstatus: running\nlive: https://live/x\n");
+    assert.equal(JSON.parse((await cliEnv(base, "browser", "get", "agt_1", "--json")).stdout).status, "running");
+    assert.equal((await cliEnv(base, "browser", "stop", "agt_1")).stdout.trim(), "stopped agt_1");
+    assert.equal(calls.at(-1).method, "DELETE");
+    assert.equal(JSON.parse((await cliEnv(base, "browser", "stop", "agt_1", "--json")).stdout).stopped, true);
+    assert.equal((await fails(base, "browser", "get")).code, 2);
+    assert.equal((await fails(base, "browser", "stop")).code, 2);
+    assert.equal((await fails(base, "browser")).code, 2);
+    assert.equal((await fails(base, "browser", "get", "agt_nope")).code, 1);
+    assert.equal((await fails(base, "browser", "stop", "agt_nope")).code, 1);
+  });
+});
+
+test("browser observe prints the page text; act passes the parsed action", async () => {
+  await withRecordingMock((m, p) => {
+    if (m === "POST" && p === "/v1/agents/agt_1/observe") return { text: '[1] button "Go"', state: "ok", url: "https://e.x/", title: "T", tab: "t1", session: "s1", ids_reset: true };
+    if (m === "POST" && p === "/v1/agents/agt_1/act") return { status: "ok", text: "navigated", session: "s1" };
+    return null;
+  }, async (base, calls) => {
+    assert.equal((await cliEnv(base, "browser", "observe", "agt_1")).stdout, '[1] button "Go"\n');
+    assert.equal(JSON.parse((await cliEnv(base, "browser", "observe", "agt_1", "--json")).stdout).title, "T");
+    const a = await cliEnv(base, "browser", "act", "agt_1", '{"action":"click","id":1}');
+    assert.equal(a.stdout, "status: ok\nnavigated\n");
+    const sent = calls.filter((c) => c.path.endsWith("/act"))[0].body;
+    assert.equal(sent.action, "click");
+    assert.equal(sent.id, 1);
+    assert.equal(JSON.parse((await cliEnv(base, "browser", "act", "agt_1", '{"action":"click","id":1}', "--json")).stdout).status, "ok");
+    assert.equal((await fails(base, "browser", "observe")).code, 2);
+    assert.equal((await fails(base, "browser", "act", "agt_1")).code, 2);
+    assert.equal((await fails(base, "browser", "act", "agt_1", "{nope")).code, 2);
+    assert.equal((await fails(base, "browser", "act", "agt_1", "[1]")).code, 2);
+    assert.equal((await fails(base, "browser", "observe", "agt_bad")).code, 1);
+  });
+});
+
+test("help lists the fetch and browser commands", async () => {
+  const { stdout } = await run("node", ["dist/cli.js", "--help"]);
+  assert.match(stdout, /browsa fetch <url>/);
+  assert.match(stdout, /browsa browser act <id>/);
+  assert.doesNotMatch(stdout, /Chromium/);
+});

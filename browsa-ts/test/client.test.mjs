@@ -267,6 +267,30 @@ test("extract converts camelCase options to snake_case (regression: data was sil
   assert.ok(captured.schema.properties.myHeading, "user schema keys must not be snake-cased");
 });
 
+test("scrape sends the page-ready waits as snake_case and returns ready", async () => {
+  let captured = null;
+  const c = new Client({
+    apiKey: "agt_live_test",
+    fetch: mockFetch({
+      "POST /v1/quick/scrape": async (_u, init) => {
+        captured = JSON.parse(init.body);
+        return new Response(JSON.stringify({ url: "https://x", ready: { mode: "stable", waited_ms: 10, deadline_hit: false } }), {
+          status: 200, headers: { "content-type": "application/json" },
+        });
+      },
+    }),
+  });
+  const r = await c.scrape("https://x", {
+    waitUntil: "stable", waitFor: "#results", waitMs: 20000,
+    waitForResponse: { url_contains: "/api/search", status: 200 },
+  });
+  assert.equal(captured.wait_until, "stable");
+  assert.equal(captured.wait_for, "#results");
+  assert.equal(captured.wait_ms, 20000);
+  assert.deepEqual(captured.wait_for_response, { url_contains: "/api/search", status: 200 });
+  assert.equal(r.ready.deadline_hit, false);
+});
+
 test("404 NOT_FOUND → NotFoundError with request_id", async () => {
   const c = new Client({
     apiKey: "agt_live_test",

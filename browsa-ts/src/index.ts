@@ -146,6 +146,33 @@ export interface Job {
 }
 
 /** Your own HTTP, HTTPS or SOCKS5 proxy. Give host and port, or server as "host:port" / "scheme://[user:pass@]host:port". */
+/**
+ * Optional page-ready waits for scrape() and extract(). Without them the page
+ * is read after `waitMs`. `waitFor` or `waitForResponse` without `waitUntil`
+ * means "load"; none combine with "fixed". The waits share one deadline
+ * (`waitMs`, default 15000, at most 60000, with "load" or "stable") and run in
+ * this order: waitUntil, waitForResponse, waitFor. A wait that misses the
+ * deadline is a 408 WAIT_TIMEOUT and is charged like any page (the page was
+ * loaded); only a request refused as invalid (400) is free.
+ */
+export interface QuickWaitOptions {
+  /** "fixed" (default), "load" (the load event) or "stable" (load, then the network and page go quiet; "networkidle" is the same). */
+  waitUntil?: "fixed" | "load" | "stable" | "networkidle";
+  /** CSS selector that must match before the page is read. Not seen inside iframes or shadow DOM. */
+  waitFor?: string;
+  /** Wait until a response whose URL contains `url_contains` has completed; `status` is optional. */
+  waitForResponse?: { url_contains: string; status?: number };
+  /** Milliseconds: the wait after load, or the deadline for all the waits. */
+  waitMs?: number;
+}
+
+/** The `ready` object on a quick response that used any wait field. */
+export interface QuickReady {
+  mode: string;
+  waited_ms: number;
+  deadline_hit: boolean;
+}
+
 export interface ProxyConfig {
   type?: "http" | "https" | "socks5";
   host?: string;
@@ -2748,7 +2775,7 @@ export class Client {
   // fire-and-poll (returns a Job envelope); without, the server blocks
   // until done.
 
-  async scrape(url: string, opts: { async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any>> {
+  async scrape(url: string, opts: QuickWaitOptions & { async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & { ready?: QuickReady }> {
     const { async: isAsync, idempotencyKey, ...rest } = opts;
     const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
     return this.request("POST", "/v1/quick/scrape" + (isAsync ? "?async=true" : ""), {
@@ -2758,7 +2785,7 @@ export class Client {
     });
   }
 
-  async extract(url: string, opts: { schema?: unknown; prompt?: string; async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any>> {
+  async extract(url: string, opts: QuickWaitOptions & { schema?: unknown; prompt?: string; async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & { ready?: QuickReady }> {
     const { async: isAsync, idempotencyKey, ...rest } = opts;
     const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
     return this.request("POST", "/v1/quick/extract" + (isAsync ? "?async=true" : ""), {

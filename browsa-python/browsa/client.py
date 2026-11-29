@@ -28,6 +28,14 @@ from .types import (
 )
 from ._version import __version__
 
+
+def _put_waits(body: dict, wait_until: Optional[str], wait_for: Optional[str],
+               wait_for_response: Optional[dict]) -> None:
+    """Add the optional page-ready wait fields to a quick request body."""
+    if wait_until is not None: body["wait_until"] = wait_until
+    if wait_for is not None: body["wait_for"] = wait_for
+    if wait_for_response is not None: body["wait_for_response"] = wait_for_response
+
 DEFAULT_BASE_URL = "https://browsa.io"
 # Browser connections (CDP over WebSocket) have a host of their own that no
 # CDN sits in front of. The API's cdp_http / cdp_url always win; this is only
@@ -1411,7 +1419,9 @@ class Client:
     # until the scrape finishes (~5-30s typical).
 
     def scrape(self, url: str, *, async_: bool = False,
-               idempotency_key: Optional[str] = None, **opts: Any) -> dict:
+               idempotency_key: Optional[str] = None,
+               wait_until: Optional[str] = None, wait_for: Optional[str] = None,
+               wait_for_response: Optional[dict] = None, **opts: Any) -> dict:
         """POST /v1/quick/scrape — fetch a URL and return rendered HTML +
         readable text + metadata. No LLM involved. ~5s typical.
 
@@ -1424,9 +1434,24 @@ class Client:
                     a retry returns the cached response without
                     re-provisioning a burner. Use a UUID per logical
                     request to make retries billing-safe.
-            **opts: country, wait_for, screenshot, etc. — see API docs.
+            wait_until: Optional. "fixed" (default), "load" (the load event) or
+                    "stable" (load, then the network and page go quiet;
+                    "networkidle" is the same).
+            wait_for: Optional CSS selector that must match before the page
+                    is read. Not seen inside iframes or shadow DOM.
+            wait_for_response: Optional {"url_contains": "/api/x", "status": 200}
+                    (status optional): wait for a completed response.
+                    wait_for and wait_for_response alone mean "load"; none
+                    combine with "fixed". The waits share one deadline
+                    (wait_ms, default 15000, at most 60000, with "load" or
+                    "stable"). A miss is a 408 WAIT_TIMEOUT, charged like any
+                    page; only an invalid request (400) is free.
+                    A response that used any wait carries a ``ready`` dict:
+                    {"mode", "waited_ms", "deadline_hit"}.
+            **opts: country, wait_ms, screenshot, etc. — see API docs.
         """
         body = {"url": url}
+        _put_waits(body, wait_until, wait_for, wait_for_response)
         body.update(opts)
         path = "/v1/quick/scrape" + ("?async=true" if async_ else "")
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
@@ -1434,16 +1459,20 @@ class Client:
 
     def extract(self, url: str, *, schema: Any = None, prompt: Optional[str] = None,
                 async_: bool = False, idempotency_key: Optional[str] = None,
-                **opts: Any) -> dict:
+                wait_until: Optional[str] = None, wait_for: Optional[str] = None,
+                wait_for_response: Optional[dict] = None, **opts: Any) -> dict:
         """POST /v1/quick/extract — LLM-driven structured extraction. Returns
         JSON matching `schema` (or per `prompt`). Pass exactly one of
         `schema` or `prompt`; `schema` wins if both are supplied.
 
         idempotency_key (Stripe-compatible) dedupes retries for 24h.
+        wait_until, wait_for and wait_for_response work as in scrape() and
+        add a ``ready`` dict to the response.
         """
         body: dict = {"url": url}
         if schema is not None: body["schema"] = schema
         if prompt is not None: body["prompt"] = prompt
+        _put_waits(body, wait_until, wait_for, wait_for_response)
         body.update(opts)
         path = "/v1/quick/extract" + ("?async=true" if async_ else "")
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None

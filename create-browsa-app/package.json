@@ -1,0 +1,15 @@
+{
+  "name": "create-browsa-app",
+  "version": "0.1.0",
+  "description": "Scaffold a runnable Browsa project with one command: npx create-browsa-app",
+  "type": "module",
+  "bin": { "create-browsa-app": "bin/create-browsa-app.mjs" },
+  "files": ["bin", "src", "templates", "README.md", "LICENSE"],
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "engines": { "node": ">=18" },
+  "keywords": ["browsa", "browser", "agents", "scaffold", "create"],
+  "author": "Browsa <support@browsa.io>",
+  "license": "MIT",
+  "homepage": "https://browsa.io",
+  "repository": { "type": "git", "url": "git+https://github.com/browsa-io/browsa.git", "directory": "create-browsa-app" }
+}

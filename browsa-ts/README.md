@@ -111,6 +111,24 @@ A finished job has `usage` (`inputTokens`, `outputTokens`, `cacheReadTokens`, `c
 
 CLI: `browsa models` lists the hosted tiers and own-key providers; `browsa run "<task>" --llm browsa-smart --reasoning high` picks a tier and a reasoning level. After a run, the CLI prints the tier, reasoning, token counts and estimated cost when the job has them.
 
+## CLI
+
+Fetch a page as Markdown and drive a Phantom browser from the shell. Set `BROWSA_API_KEY` (or pass `--api-key`); add `--json` to any command for the full response.
+
+```bash
+browsa fetch https://example.com                 # Markdown on stdout, pipes cleanly
+browsa fetch https://example.com --format text --wait-ms 1500 --out page.txt
+
+browsa browser create --ttl 600                  # prints id, connect and live lines
+browsa browser observe <id>                      # the page as text, one element per line
+browsa browser act <id> '{"action":"click","id":14}'
+browsa browser list
+browsa browser get <id>
+browsa browser stop <id>
+```
+
+`fetch` takes `--format markdown|html|text` (default `markdown`). Failures print one line to stderr and exit non-zero.
+
 ## Robots
 
 A robot is a browser job you set up once: record a task, then run it on rows of input, on demand, on a schedule or from the API. Runs replay the recording on Phantom with no model.

@@ -2,6 +2,14 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.8.0 (npm and PyPI `browsa`, new npm package `create-browsa-app` 0.1.0), 2026-11-29
+
+### Added
+
+- npm `browsa` CLI: `browsa fetch <url>` prints a page as Markdown (`--format markdown|html|text`, `--wait-ms`, `--out`), and `browsa browser create|list|get|stop|observe|act` drives a Phantom browser from the shell. `--json` prints the full response.
+- npm `browsa` CLI: `browsa fetch` takes `--wait-until fixed|load|stable` and `--wait-for <selector>`.
+- npm and PyPI `browsa`: `scrape` and `extract` take the page-ready waits `waitUntil` / `wait_until`, `waitFor` / `wait_for` and `waitForResponse` / `wait_for_response`, and the response carries a `ready` object (`mode`, `waited_ms`, `deadline_hit`). A wait that misses its deadline is a `408 WAIT_TIMEOUT` and the credit is refunded.
+
 ## 0.7.3 (npm and PyPI `browsa`) and 0.8.3 (`@browsa/mcp`), 2026-11-28
 
 No breaking change.

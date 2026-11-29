@@ -23,7 +23,8 @@
  * Output is plain text for piping. Pass --json to get raw JSON envelopes
  * (then pipe to jq).
  */
-import { Client, BrowsaError, type Job, type Reasoning } from "./index.js";
+import { writeFileSync } from "node:fs";
+import { Client, BrowsaError, type Job, type Reasoning, type PageAction } from "./index.js";
 import { VERSION } from "./version.js";
 
 const HELP = `browsa: real browsers for AI agents
@@ -54,6 +55,22 @@ Usage:
   browsa cancel <uuid>                    Cancel a running job
   browsa respond <uuid> "<answer>"        Answer an input_required prompt
   browsa health                           Hit /v1/health (no auth)
+
+Fetch a page:
+  browsa fetch <url>                      Print the page as Markdown (stdout only, pipes cleanly)
+        [--format markdown|html|text]    Default: markdown
+        [--wait-ms N]                    Wait N ms after load before reading
+        [--wait-until fixed|load|stable|networkidle] Wait for the page to be ready (stable or networkidle: network and page quiet)
+        [--wait-for SELECTOR]            Wait until a CSS selector matches before reading
+        [--out FILE]                     Write the content to FILE instead of stdout
+
+Drive a Phantom browser:
+  browsa browser create [--ttl SECONDS]   Start a browser; prints id, connect URL, live URL
+  browsa browser list                     List your browsers
+  browsa browser get <id>                 Show one browser
+  browsa browser stop <id>                Stop a browser
+  browsa browser observe <id>             Print the page as text, one element per line
+  browsa browser act <id> '<json>'        Do one action, e.g. '{"action":"click","id":14}'
 
 Global flags:
   --json                  Print raw JSON envelopes (pipe to jq)
@@ -291,6 +308,112 @@ async function main() {
         if (json) return out(job, true);
         console.log(`${job.id}  ${job.status}`);
         return;
+      }
+      case "fetch": {
+        const url = args.positional[1];
+        if (!url) { console.error("error: usage: browsa fetch <url> [--format markdown|html|text] [--wait-ms N] [--wait-until fixed|load|stable] [--wait-for SELECTOR] [--out FILE]"); process.exit(2); }
+        const format = args.flags.format === undefined ? "markdown" : args.flags.format;
+        if (format !== "markdown" && format !== "html" && format !== "text") {
+          console.error("error: --format must be markdown, html or text"); process.exit(2);
+        }
+        let waitMs: number | undefined;
+        if (args.flags["wait-ms"] !== undefined) {
+          waitMs = Number(args.flags["wait-ms"]);
+          if (!Number.isInteger(waitMs) || waitMs < 0) { console.error("error: --wait-ms must be a whole number of milliseconds"); process.exit(2); }
+        }
+        const waitUntil = args.flags["wait-until"];
+        if (waitUntil !== undefined && waitUntil !== "fixed" && waitUntil !== "load" && waitUntil !== "stable" && waitUntil !== "networkidle") {
+          console.error("error: --wait-until must be fixed, load, stable or networkidle (the same as stable)"); process.exit(2);
+        }
+        const waitFor = args.flags["wait-for"];
+        if (waitFor !== undefined && (waitFor === true || waitFor === "")) { console.error("error: --wait-for needs a CSS selector"); process.exit(2); }
+        const outFile = args.flags.out;
+        if (outFile === true) { console.error("error: --out needs a file name"); process.exit(2); }
+        const r = await c.scrape(url, {
+          formats: [format],
+          ...(waitMs !== undefined ? { wait_ms: waitMs } : {}),
+          ...(waitUntil !== undefined ? { wait_until: waitUntil } : {}),
+          ...(waitFor !== undefined ? { wait_for: waitFor } : {}),
+        });
+        if (r.blocked || r.error_code) {
+          console.error(`error: ${r.error_message || r.error_code || "the page could not be read"}${r.error_code ? ` (${r.error_code})` : ""}`);
+          process.exit(1);
+        }
+        if (json) return out(r, true);
+        const content = String(r[format] ?? "");
+        if (outFile) { writeFileSync(outFile, content); return; }
+        process.stdout.write(content.endsWith("\n") ? content : content + "\n");
+        return;
+      }
+      case "browser": {
+        const sub = args.positional[1];
+        const id = args.positional[2];
+        const needId = (): string => {
+          if (!id) { console.error(`error: usage: browsa browser ${sub} <id>`); process.exit(2); }
+          return id;
+        };
+        switch (sub) {
+          case "create": {
+            let ttl: string | undefined;
+            if (args.flags.ttl !== undefined) {
+              const n = Number(args.flags.ttl);
+              if (!Number.isInteger(n) || n <= 0) { console.error("error: --ttl must be a whole number of seconds"); process.exit(2); }
+              ttl = `${n}s`;
+            }
+            const r = await c.createAgent(ttl ? { ttl } : {});
+            if (json) return out(r, true);
+            console.log(`id: ${r.id ?? r.agent_id ?? "-"}`);
+            const connect = r.cdp_url ?? r.cdp_http;
+            if (connect) console.log(`connect: ${connect}`);
+            if (r.live_url) console.log(`live: ${r.live_url}`);
+            return;
+          }
+          case "list": {
+            const r = await c.listIdentities();
+            if (json) return out(r, true);
+            if (!r.length) console.log("no browsers");
+            for (const a of r) console.log(`${a.id ?? "-"}  ${a.status ?? "-"}  ${a.mode ?? "-"}  ${a.expires_at ?? "-"}`);
+            return;
+          }
+          case "get": {
+            const r = await c.getAgent(needId());
+            if (json) return out(r, true);
+            console.log(`id: ${r.id ?? id}`);
+            console.log(`status: ${r.status ?? "-"}`);
+            if (r.cdp_url) console.log(`connect: ${r.cdp_url}`);
+            if (r.live_url) console.log(`live: ${r.live_url}`);
+            if (r.expires_at) console.log(`expires: ${r.expires_at}`);
+            return;
+          }
+          case "stop": {
+            await c.destroyAgent(needId());
+            if (json) return out({ stopped: true, id }, true);
+            console.log(`stopped ${id}`);
+            return;
+          }
+          case "observe": {
+            const r = await c.observe(needId());
+            if (json) return out(r, true);
+            console.log(r.text);
+            return;
+          }
+          case "act": {
+            const aid = needId();
+            const raw = args.positional[3];
+            if (!raw) { console.error("error: usage: browsa browser act <id> '<json action>'"); process.exit(2); }
+            let action: PageAction;
+            try { action = JSON.parse(raw); } catch { console.error("error: the action is not valid JSON"); process.exit(2); }
+            if (!action || typeof action !== "object" || Array.isArray(action)) { console.error("error: the action must be a JSON object"); process.exit(2); }
+            const r = await c.act(aid, action);
+            if (json) return out(r, true);
+            console.log(`status: ${r.status}`);
+            if (r.text) console.log(r.text);
+            return;
+          }
+          default:
+            console.error("error: usage: browsa browser create|list|get|stop|observe|act");
+            process.exit(2);
+        }
       }
       default:
         console.error(`unknown command: ${cmd}`);

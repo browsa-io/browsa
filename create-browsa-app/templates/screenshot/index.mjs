@@ -1,0 +1,11 @@
+// Save a PNG screenshot of a page. Costs 1 credit per page.
+import { writeFileSync } from "node:fs";
+import { Client } from "browsa";
+
+const url = process.argv[2] ?? "https://example.com/";
+const out = process.argv[3] ?? "screenshot.png";
+const client = new Client(); // reads BROWSA_API_KEY
+const shot = await client.screenshot(url, { fullPage: true });
+
+writeFileSync(out, Buffer.from(shot.screenshot_png_b64, "base64"));
+console.log(`saved ${out}`);
