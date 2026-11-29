@@ -43,7 +43,8 @@ export function parseTag(tag) {
 export function sectionOf(changelog, version, prefer = null) {
   const lines = changelog.split(/\r?\n/);
   const esc = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const head = new RegExp(`^##\\s+\\[?v?${esc}\\]?(?=\\s|$)`);
+  // The version may lead the heading or follow another one ("## 0.7.3 (...) and 0.8.3 (...)").
+  const head = new RegExp(`^##\\s+(?:.*?[^\\d.])?\\[?v?${esc}\\]?(?![\\d.])`);
   // Two packages can share a version number: prefer the section whose heading covers this package.
   let start = prefer ? lines.findIndex((l) => head.test(l) && prefer(l.replace(/^##\s+/, "").trim())) : -1;
   if (start < 0) start = lines.findIndex((l) => head.test(l));

@@ -10,7 +10,7 @@ Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs 
 - npm `browsa` CLI: `browsa fetch` takes `--wait-until fixed|load|stable` and `--wait-for <selector>`.
 - npm and PyPI `browsa`: `scrape` and `extract` take the page-ready waits `waitUntil` / `wait_until`, `waitFor` / `wait_for` and `waitForResponse` / `wait_for_response`, and the response carries a `ready` object (`mode`, `waited_ms`, `deadline_hit`). A wait that misses its deadline is a `408 WAIT_TIMEOUT` and the credit is refunded.
 
-## 0.7.3 (npm and PyPI `browsa`) and 0.8.3 (`@browsa/mcp`), 2026-11-28
+## 0.7.3 (npm `browsa` and PyPI `browsa`) and 0.8.3 (`@browsa/mcp`), 2026-11-28
 
 No breaking change.
 

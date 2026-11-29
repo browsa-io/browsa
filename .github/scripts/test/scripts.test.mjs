@@ -74,7 +74,11 @@ test("release notes for the versions published before this workflow existed", { 
   assert.match(mcp.notes, /npx -y @browsa\/mcp@0\.8\.0/);
   assert.equal(releaseNotes("browsa-python-v0.7.0", ROOT).title, "browsa 0.7.0 (PyPI)");
   assert.equal(releaseNotes("browsa-ts-v0.7.0", ROOT).title, "browsa 0.7.0 (npm)");
-  assert.throws(() => releaseNotes("browsa-ts-v0.8.0", ROOT), /is for another package/);
+  // 0.8.0 is shared by two sections: each tag gets the one that names its package.
+  assert.equal(releaseNotes("browsa-ts-v0.8.0", ROOT).title, "browsa 0.8.0 (npm)");
+  assert.match(releaseNotes("browsa-ts-v0.8.0", ROOT).notes, /browsa fetch/);
+  assert.equal(releaseNotes("browsa-mcp-v0.8.3", ROOT).title, "@browsa/mcp 0.8.3");
+  assert.throws(() => releaseNotes("browsa-ts-v0.8.2", ROOT), /is for another package/);
   assert.throws(() => releaseNotes("browsa-ts-v9.9.9", ROOT), /has no "## 9\.9\.9" section/);
 });
 
