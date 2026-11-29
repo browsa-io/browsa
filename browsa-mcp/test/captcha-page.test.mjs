@@ -80,7 +80,7 @@ describe("captcha_page: groups and the tool list", () => {
   test("off by default; on as a group; -core leaves only the captcha tools; all has them", async () => {
     let mcp = await startMcp(undefined).init();
     let names = (await mcp.tools()).map((t) => t.name);
-    assert.equal(names.length, 9);
+    assert.equal(names.length, 10);
     assert.ok(!names.includes("detect_captcha"));
     const off = await mcp.call("detect_captcha", { html: "<p>" });
     assert.match(off.text, /optional group "captcha_page"/);
@@ -88,8 +88,8 @@ describe("captcha_page: groups and the tool list", () => {
 
     mcp = await startMcp(undefined, { BROWSA_MCP_TOOLS: "captcha_page" }).init();
     names = (await mcp.tools()).map((t) => t.name);
-    assert.equal(names.length, 12);
-    assert.deepEqual(names.slice(9), ["detect_captcha", "solve_captcha_on_page", "captcha_allowance"]);
+    assert.equal(names.length, 13);
+    assert.deepEqual(names.slice(10), ["detect_captcha", "solve_captcha_on_page", "captcha_allowance"]);
     mcp.kill();
 
     mcp = await startMcp(undefined, { BROWSA_MCP_TOOLS: "captcha_page,-core" }).init();
@@ -110,14 +110,14 @@ describe("captcha_page: groups and the tool list", () => {
 
     mcp = await startMcp(undefined, { BROWSA_MCP_TOOLS: "all" }).init();
     names = (await mcp.tools()).map((t) => t.name);
-    assert.equal(names.length, 36);
-    assert.equal(new Set(names).size, 36);
+    assert.equal(names.length, 37);
+    assert.equal(new Set(names).size, 37);
     mcp.kill();
   });
 
   test("an empty BROWSA_MCP_TOOLS (an install form left blank) is the default", async () => {
     const mcp = await startMcp(undefined, { BROWSA_MCP_TOOLS: "", BROWSA_CAPTCHA_MAX_CREDITS: "", BROWSA_CAPTCHA_RATE_PER_MINUTE: " " }).init();
-    try { assert.equal((await mcp.tools()).length, 9); } finally { mcp.kill(); }
+    try { assert.equal((await mcp.tools()).length, 10); } finally { mcp.kill(); }
   });
 });
 
@@ -311,7 +311,7 @@ describe("resilience: retries and an offline start", () => {
     const t0 = Date.now();
     const mcp = await startMcp("http://127.0.0.1:9", { ...ENV, BROWSA_MCP_TOOLS: "all" }).init();
     try {
-      assert.equal((await mcp.tools()).length, 36);
+      assert.equal((await mcp.tools()).length, 37);
       assert.ok(Date.now() - t0 < 3000, "startup waited on the network");
       const b = json(await mcp.call("detect_captcha", withCaptcha.turnstileImplicit));
       assert.equal(b.catalogue.source, "bundled");

@@ -3,8 +3,8 @@
  * MCP server for Browsa: real cloud browsers (Phantom) for any MCP client,
  * and captcha solving for a browser of your own.
  *
- * Nine core tools are on by default: open, observe, act, read, screenshot,
- * secrets, handoff, flow, close. Everything else is an optional group:
+ * Ten core tools are on by default: open, observe, act, read, screenshot,
+ * secrets, handoff, flow, close, fetch_page. Everything else is an optional group:
  *
  *   BROWSA_MCP_TOOLS=robots,tasks,admin     or the argument --tools=robots,tasks
  *   BROWSA_MCP_TOOLS=all                    every group, plus the core tools

@@ -39,6 +39,7 @@ export const ANNOTATIONS: Record<string, ToolAnnotations> = {
   handoff: write("Hand over to a person"),
   flow: destructive("Record or replay a flow"),
   close: destructive("Close the browser", { idempotentHint: true }),
+  fetch_page: write("Read a page without a browser", { idempotentHint: true }),
   // tasks
   run_task: destructive("Run an agent task"),
   get_job: read("Get a job"),

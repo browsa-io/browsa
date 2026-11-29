@@ -71,7 +71,7 @@ describe("what the server says about itself", () => {
     const mcp = await startMcp(null, { BROWSA_MCP_TOOLS: "all" }).init();
     try {
       const { result } = await mcp.rpc("tools/list", {});
-      assert.equal(result.tools.length, 36);
+      assert.equal(result.tools.length, 37);
       for (const t of result.tools) {
         const a = t.annotations;
         assert.ok(a, `${t.name} has annotations`);
@@ -97,11 +97,11 @@ describe("what the server says about itself", () => {
     }
   });
 
-  test("the default nine tools are annotated too, and a call without a key says where to create one", async () => {
+  test("the default ten tools are annotated too, and a call without a key says where to create one", async () => {
     const mcp = await startMcp(null, { BROWSA_API_KEY: "" }).init();
     try {
       const { result } = await mcp.rpc("tools/list", {});
-      assert.equal(result.tools.length, 9);
+      assert.equal(result.tools.length, 10);
       assert.ok(result.tools.every((t) => t.annotations && typeof t.annotations.readOnlyHint === "boolean"));
       const r = await mcp.rpc("tools/call", { name: "observe", arguments: {} });
       assert.equal(r.result.isError, true);

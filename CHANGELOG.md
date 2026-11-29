@@ -2,6 +2,18 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.9.0 (`@browsa/mcp` only, 2026-11-29)
+
+No breaking change.
+
+### Added
+
+- `@browsa/mcp`: new core tool `fetch_page`. It reads one page as Markdown (or `html`, `text`) through `POST /v1/quick/scrape`, with no browser to open or close. It takes the page-ready waits `wait_until` (`fixed`, `load`, `stable`, `networkidle`), `wait_for` (a CSS selector) and `wait_for_response` (`{url_contains, status}`), plus `format`, `wait_ms` and `max_chars`. The answer gives the final URL, the HTTP status and `ready` when a wait was used. A `WAIT_TIMEOUT` (408) names the selector or pattern and says what to try next; the fetch is charged as usual. Content over `max_chars` (default 20000, at most 100000) is cut with a count of the characters left out.
+
+### Changed
+
+- `@browsa/mcp`: the default tool list is ten tools instead of nine (about 1.86k tokens of definitions, up from 1.45k); `all` lists 37. `-core` takes the ten core tools off.
+
 ## 0.8.0 (npm `browsa` and PyPI `browsa`, new npm package `create-browsa-app` 0.1.0), 2026-11-29
 
 ### Added

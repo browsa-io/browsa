@@ -1,6 +1,6 @@
 {
   "name": "@browsa/mcp",
-  "version": "0.8.3",
+  "version": "0.9.0",
   "mcpName": "io.browsa/browsa",
   "description": "MCP server for Browsa: real cloud browsers (Phantom) for Claude, Cursor, VS Code and any MCP client, and captcha solving for a browser of your own",
   "license": "MIT",
@@ -38,7 +38,7 @@
   ],
   "scripts": {
     "build": "tsup src/server.ts --format esm --target node18 --clean --shims",
-    "test": "npm run build:test --silent && node --test test/*.test.mjs",
+    "test": "npm run build --silent && npm run build:test --silent && node --test --test-timeout=120000 test/*.test.mjs",
     "prepublishOnly": "npm run build && npm test",
     "start": "node dist/server.js",
     "build:test": "tsup src/captcha/detect.ts src/captcha/apply.ts src/captcha/guards.ts src/captcha/tools.ts src/retry.ts src/redact.ts src/prompts.ts --format esm --target node18 --out-dir test/dist --clean --silent",

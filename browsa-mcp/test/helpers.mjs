@@ -52,6 +52,9 @@ export function startMcp(baseUrl, extraEnv = {}, opts = {}) {
   Object.assign(env, extraEnv);
   const child = spawn("node", [new URL("../dist/server.js", import.meta.url).pathname, ...(opts.args ?? [])],
     { env, cwd: opts.cwd, stdio: ["pipe", "pipe", "pipe"] });
+  // A server left running by a failed test must not keep the test file alive forever.
+  child.unref(); for (const st of [child.stdin, child.stdout, child.stderr]) st.unref?.();
+  process.once("exit", () => child.kill("SIGKILL"));
   let stderr = "";
   child.stderr.on("data", (c) => { stderr += c; });
   let buf = "";

@@ -1,7 +1,7 @@
 // Settings from the environment and the command line. Nothing here writes
 // a file: the server keeps its state in memory only.
 
-export const VERSION = "0.8.3";
+export const VERSION = "0.9.0";
 /** What every call to Browsa says it is (the API counts calls per client and version). */
 export const USER_AGENT = `browsa-mcp/${VERSION}`;
 // Install forms pass optional settings as empty strings: empty means unset.
@@ -32,7 +32,7 @@ Usage:
 Options:
   --tools=<groups>   Optional tool groups, comma separated (same as BROWSA_MCP_TOOLS):
                      tasks, robots, schedules, webhooks, cdp, captcha, captcha_page, admin, or all.
-                     -name takes a group or a tool off; -core takes the nine core tools off.
+                     -name takes a group or a tool off; -core takes the ten core tools off.
   -h, --help         Print this and exit
   -v, --version      Print the version and exit
 
@@ -50,7 +50,7 @@ Environment:
   BROWSA_MCP_RETRIES              Default 2; 0 for none
   BROWSA_MCP_REDACT=off           Show URL tokens (debugging only)
 
-Core tools (on by default): open, observe, act, read, screenshot, secrets, handoff, flow, close
+Core tools (on by default): open, observe, act, read, screenshot, secrets, handoff, flow, close, fetch_page
 
 Docs: https://browsa.io/guides/mcp-server
 Source: https://github.com/browsa-io/browsa/tree/main/browsa-mcp
@@ -60,7 +60,7 @@ Source: https://github.com/browsa-io/browsa/tree/main/browsa-mcp
 export const INSTRUCTIONS =
   "Browsa gives you a real cloud browser (Phantom) and, for a browser of your own, captcha solving. " +
   "Browser tools: open a page, observe it as text (one line per element with an id), act on an id, read a container, " +
-  "and close the browser when done; a browser left open keeps running until its ttl. " +
+  "and close the browser when done; a browser left open keeps running until its ttl. fetch_page reads one page as Markdown with no browser. " +
   "act answers with a status on its first line and, when something stopped, a `next:` line: follow it. " +
   "Type saved secrets with act secret (their values never reach you); call handoff when a person has to step in. " +
   "Opening a browser, tasks, robots and captcha solves spend the workspace's credits; reads and lists are free. " +
@@ -71,7 +71,7 @@ export const INSTRUCTIONS =
 export const REDACT = !/^(0|off|false|no)$/i.test(process.env.BROWSA_MCP_REDACT ?? "");
 
 // ── Tool groups ─────────────────────────────────────────────────────────
-// The nine core tools are on unless "-core" is given. Everything else is in a
+// The ten core tools are on unless "-core" is given. Everything else is in a
 // group, turned on with BROWSA_MCP_TOOLS=robots,tasks,admin (or --tools=...).
 // "all" turns on every group. A word with a leading "-" takes a group or a
 // tool off again: "captcha_page,-core" lists only the captcha tools for a
@@ -88,7 +88,7 @@ export const GROUPS: Record<string, string[]> = {
   admin: ["credits", "list_browsers", "list_identities", "proxy_network", "list_llm_keys", "list_models"],
 };
 
-export const CORE_TOOLS = ["open", "observe", "act", "read", "screenshot", "secrets", "handoff", "flow", "close"];
+export const CORE_TOOLS = ["open", "observe", "act", "read", "screenshot", "secrets", "handoff", "flow", "close", "fetch_page"];
 
 /** Tools that run without an API key: they call nothing, or only public addresses. */
 export const NO_KEY_TOOLS = ["detect_captcha", "captcha_allowance", "list_captcha_types"];

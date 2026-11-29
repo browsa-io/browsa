@@ -1,4 +1,4 @@
-// The nine core tools against a mocked Browsa API (no network, no real key).
+// The ten core tools against a mocked Browsa API (no network, no real key).
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { startMockApi, startMcp } from "./helpers.mjs";
 
-const CORE = ["open", "observe", "act", "read", "screenshot", "secrets", "handoff", "flow", "close"];
+const CORE = ["open", "observe", "act", "read", "screenshot", "secrets", "handoff", "flow", "close", "fetch_page"];
 
 const VIEW = [
   'page "Books" https://books.example/catalogue/?session=s3cr3t-sess&page=2  scroll 0 of 900, viewport 1280x720',
@@ -108,7 +108,7 @@ function routes() {
 }
 
 describe("core tools: catalog", () => {
-  test("nine tools by default, schemas within 1.8k tokens (chars / 4)", async () => {
+  test("ten tools by default, schemas within 1.9k tokens (chars / 4)", async () => {
     const mcp = await startMcp(undefined).init();
     try {
       const tools = await mcp.tools();
@@ -124,15 +124,15 @@ describe("core tools: catalog", () => {
       }
       const tokens = Math.ceil(total / 4);
       console.log("schema tokens:", JSON.stringify(sizes), "total", tokens);
-      assert.ok(tokens <= 1800, `core schemas are ${tokens} tokens`);
+      assert.ok(tokens <= 1900, `core schemas are ${tokens} tokens`);
     } finally { mcp.kill(); }
   });
 
   test("groups by env or --tools; all = every 0.5 tool plus core; a group tool that is off says how to turn it on", async () => {
     let mcp = await startMcp(undefined, { BROWSA_MCP_TOOLS: "robots,tasks" }).init();
     let names = (await mcp.tools()).map((t) => t.name);
-    assert.deepEqual(names.slice(0, 9), CORE);
-    assert.deepEqual(names.slice(9).sort(), ["cancel_job", "get_job", "get_robot_run", "list_job_files", "list_robots", "respond_to_job", "run_robot", "run_task"]);
+    assert.deepEqual(names.slice(0, 10), CORE);
+    assert.deepEqual(names.slice(10).sort(), ["cancel_job", "get_job", "get_robot_run", "list_job_files", "list_robots", "respond_to_job", "run_robot", "run_task"]);
     const off = await mcp.call("credits");
     assert.equal(off.isError, true);
     assert.match(off.text, /optional group "admin"/);
