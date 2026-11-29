@@ -8,7 +8,7 @@ Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs 
 
 - npm `browsa` CLI: `browsa fetch <url>` prints a page as Markdown (`--format markdown|html|text`, `--wait-ms`, `--out`), and `browsa browser create|list|get|stop|observe|act` drives a Phantom browser from the shell. `--json` prints the full response.
 - npm `browsa` CLI: `browsa fetch` takes `--wait-until fixed|load|stable` and `--wait-for <selector>`.
-- npm and PyPI `browsa`: `scrape` and `extract` take the page-ready waits `waitUntil` / `wait_until`, `waitFor` / `wait_for` and `waitForResponse` / `wait_for_response`, and the response carries a `ready` object (`mode`, `waited_ms`, `deadline_hit`). A wait that misses its deadline is a `408 WAIT_TIMEOUT` and the credit is refunded.
+- npm and PyPI `browsa`: `scrape` and `extract` take the page-ready waits `waitUntil` / `wait_until`, `waitFor` / `wait_for` and `waitForResponse` / `wait_for_response`, and the response carries a `ready` object (`mode`, `waited_ms`, `deadline_hit`). A selector or response that never arrives is a `408 WAIT_TIMEOUT` and the fetch is charged as usual; invalid input is a 400 and free.
 
 ## 0.7.3 (npm `browsa` and PyPI `browsa`) and 0.8.3 (`@browsa/mcp`), 2026-11-28
 
