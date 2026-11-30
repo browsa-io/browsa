@@ -171,6 +171,8 @@ export interface QuickReady {
   mode: string;
   waited_ms: number;
   deadline_hit: boolean;
+  /** Requests still open that the `stable` wait chose to ignore. Only present for `stable`. */
+  stale_requests?: number;
 }
 
 export interface ProxyConfig {

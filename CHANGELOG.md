@@ -2,6 +2,22 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.9.1 (`@browsa/mcp` only, 2026-11-30)
+
+No breaking change.
+
+### Changed
+
+- `@browsa/mcp`: the `fetch_page` descriptions now lead with `wait_for` (a selector) when content is missing, and name `wait_until: "stable"` for pages with no known selector, with a note to check `ready.deadline_hit`. Text only.
+
+## 0.8.1 (npm `browsa` and PyPI `browsa`, 2026-11-30)
+
+No breaking change.
+
+### Added
+
+- npm and PyPI `browsa`: the `ready` object on a quick response may carry `stale_requests`, the count of requests still open that the `stable` wait chose to ignore. It is only present for `stable`. TypeScript type `QuickReady` has the optional field; Python documents it.
+
 ## 0.9.0 (`@browsa/mcp` only, 2026-11-29)
 
 No breaking change.

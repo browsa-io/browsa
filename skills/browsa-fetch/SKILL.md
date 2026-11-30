@@ -43,10 +43,10 @@ Quote the URL. Fetch one URL per call, and only URLs the user gave or that come 
 
 ## Content missing or thin
 
-1. Retry once with `--wait-until stable` (waits for the page's network and content to go quiet): `npx -y browsa fetch URL --format markdown --wait-until stable`.
-2. If still missing and you know what should appear, wait for it: `--wait-for "<css selector>"` (a selector that exists only once the content is there). A missed wait is a `WAIT_TIMEOUT` error and costs 1 credit like any page, so pick a selector you are sure of.
+1. If you know an element that appears once the content is there, wait for it: `npx -y browsa fetch URL --format markdown --wait-for "<css selector>"`. A missed wait is a `WAIT_TIMEOUT` error and costs 1 credit like any page, so pick a selector you are sure of.
+2. If you know no selector, retry once with `--wait-until stable` (waits for the page's network and content to go quiet). Pages that keep the network busy may run it to its deadline, so check `ready.deadline_hit` in the `--json` result.
 3. If still empty, short, or only a cookie or "enable JavaScript" notice, the page needs a real browser session: switch to the `browsa-browser` skill.
-4. If the result says `blocked` or shows a bot check, retry once with `--wait-until stable`. If it persists, stop and report it. Do not try to get around a block by other means.
+4. If the result says `blocked` or shows a bot check, retry the plain fetch once. If it persists, stop and report it. Do not try to get around a block by other means.
 
 ## Failure checklist
 

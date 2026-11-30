@@ -1447,7 +1447,10 @@ class Client:
                     "stable"). A miss is a 408 WAIT_TIMEOUT, charged like any
                     page; only an invalid request (400) is free.
                     A response that used any wait carries a ``ready`` dict:
-                    {"mode", "waited_ms", "deadline_hit"}.
+                    {"mode", "waited_ms", "deadline_hit"}, plus an optional
+                    "stale_requests" (int): the count of requests still open
+                    that the "stable" wait chose to ignore. Only present
+                    for "stable".
             **opts: country, wait_ms, screenshot, etc. — see API docs.
         """
         body = {"url": url}
