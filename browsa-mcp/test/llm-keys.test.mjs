@@ -228,7 +228,7 @@ describe("MCP saved LLM keys (no env LLM key)", () => {
     assert.equal(r.body.status, "completed");
     assert.equal(r.body.llm, "browsa");
     assert.equal(r.body.note,
-      "No saved LLM key found, so this ran on Browsa's hosted model (adds credits per task; see list_models). " +
+      "No saved LLM key found, so this ran on Browsa's hosted model (billed per step taken; see list_models for the price). " +
       "Save a key at https://app.browsa.io/dashboard/llm-keys to use your own.");
     const posts = taskPosts(api).slice(before);
     assert.equal(posts.length, 2);

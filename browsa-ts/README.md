@@ -83,12 +83,12 @@ A task runs on one of Browsa's hosted tiers, or on any provider model with your 
 | `"browsa-smart"` | For harder tasks |
 | anything else, e.g. `"anthropic:claude-sonnet-5-5"` | A provider model, run with your own key (`llmApiKey`, `llmKeyId` or the workspace default) |
 
-Hosted tiers need no LLM key and add a flat number of credits per task. Which model each tier runs on, and what it costs, are server settings that can change, so read them from `models()` (free, read-only) instead of hardcoding them:
+Hosted tiers need no LLM key and are billed per step taken, with no flat fee per task: $0.01 a step on `browsa` and `browsa-fast`, $0.03 on `browsa-smart`, $0.01 with your own key. Which model each tier runs on, and what it costs, are server settings that can change, so read them from `models()` (free, read-only) instead of hardcoding them:
 
 ```ts
 const m = await c.models();
 for (const tier of m.hosted) {
-  console.log(tier.id, tier.model, tier.reasoning, tier.creditsPerTask, tier.default);
+  console.log(tier.id, tier.model, tier.reasoning, tier.stepPriceUsd, tier.default); // stepPriceUsd: "0.010"
 }
 console.log(m.ownKey.providers, m.ownKey.defaultModels);
 ```

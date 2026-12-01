@@ -134,6 +134,9 @@ class Job:
     error_message: Optional[str] = None
     error_code: Optional[str] = None
     credits_charged: Optional[int] = None
+    # credits_charged in US dollars, 3 decimals, exact (price list v3), e.g.
+    # "0.120". None when the API did not send it.
+    credits_charged_usd: Optional[str] = None
     final_result: Optional[str] = None
     input_question: Optional[str] = None
     result_url: Optional[str] = None
@@ -234,6 +237,7 @@ class Job:
             error_message=body.get("error_message"),
             error_code=body.get("error_code"),
             credits_charged=body.get("credits_charged"),
+            credits_charged_usd=_opt_str(body.get("credits_charged_usd")),
             final_result=final_result,
             input_question=body.get("input_question"),
             result_url=body.get("result_url"),
@@ -307,6 +311,8 @@ class SessionTurn:
     step_count: int = 0
     duration_seconds: Optional[float] = None
     credits_charged: int = 0
+    # credits_charged in US dollars, 3 decimals, exact. None when not sent.
+    credits_charged_usd: Optional[str] = None
     llm: Optional[str] = None
     live_url: Optional[str] = None
     created_at: Optional[str] = None
@@ -326,6 +332,7 @@ class SessionTurn:
             step_count=int(body.get("step_count") or 0),
             duration_seconds=body.get("duration_seconds"),
             credits_charged=int(body.get("credits_charged") or 0),
+            credits_charged_usd=_opt_str(body.get("credits_charged_usd")),
             llm=body.get("llm"),
             live_url=body.get("live_url"),
             created_at=body.get("created_at"),
@@ -393,6 +400,8 @@ class Session:
     agent_id: Optional[str] = None
     browser: Optional[SessionBrowser] = None
     credits_charged: int = 0
+    # credits_charged in US dollars, 3 decimals, exact. None when not sent.
+    credits_charged_usd: Optional[str] = None
     turn_count: int = 0
     turns: list = field(default_factory=list)
     created_at: Optional[str] = None
@@ -410,6 +419,7 @@ class Session:
             agent_id=body.get("agent_id"),
             browser=SessionBrowser.from_response(body.get("browser") or {}),
             credits_charged=int(body.get("credits_charged") or 0),
+            credits_charged_usd=_opt_str(body.get("credits_charged_usd")),
             turn_count=int(body.get("turn_count") or 0),
             turns=[SessionTurn.from_response(t) for t in body.get("turns") or []],
             created_at=body.get("created_at"),
@@ -541,9 +551,12 @@ class HostedModel:
 
     model is what the tier runs on now and fallback_models what it falls back
     to, in order; reasoning is the tier's default level (None: the model's
-    own default); credits_per_task is the flat number of credits the tier
-    adds to a task (None if the server did not say). These are server
-    settings and can change.
+    own default). Under price list v3 a task is billed per step taken:
+    step_price_mills is the price of one step on this tier in mills (1 mill
+    = $0.001) and step_price_usd the same in dollars with 3 decimals, e.g.
+    "0.030" (both None under older price lists). credits_per_task was the
+    flat fee of older price lists: 0 under v3 (None if the server did not
+    say). These are server settings and can change.
     """
     id: str
     model: str = ""
@@ -551,6 +564,8 @@ class HostedModel:
     reasoning: Optional[str] = None
     credits_per_task: Optional[int] = None
     default: bool = False
+    step_price_mills: Optional[int] = None
+    step_price_usd: Optional[str] = None
     raw: dict = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -563,16 +578,46 @@ class HostedModel:
             reasoning=_opt_str(body.get("reasoning")),
             credits_per_task=_opt_int(body.get("credits_per_task")),
             default=bool(body.get("default")),
+            step_price_mills=_opt_int(body.get("step_price_mills")),
+            step_price_usd=_opt_str(body.get("step_price_usd")),
             raw=body,
         )
+
+
+class PriceAmount(TypedDict):
+    """One price of price list v3: mills (1 mill = $0.001, 100 mills = 1
+    credit) and the same in US dollars as a string with 3 decimals."""
+    mills: int
+    usd: str
+
+
+class Credits(TypedDict, total=False):
+    """GET /v1/credits (what Client.credits() returns, a plain dict).
+
+    ``balance`` is whole credits, rounded down; ``balance_mills`` and
+    ``balance_usd`` are exact. ``prices["mills"]`` is the whole price list
+    under price list v3 (absent under older ones): ``browser``, ``task_step``,
+    ``task_step_by_model`` (browsa, browsa-fast, browsa-smart, own_key; each
+    a PriceAmount), ``scrape_page`` and more. Other keys (packs, entries of
+    the price list, payment methods) are on the dict too.
+    """
+    workspace_id: str
+    balance: int
+    balance_mills: int
+    balance_usd: str
+    prices: dict
 
 
 @dataclass
 class OwnKeyModels:
     """What you can run with your own LLM key: the providers, and the model
-    used for each when ``llm`` is omitted."""
+    used for each when ``llm`` is omitted. Under price list v3,
+    step_price_mills / step_price_usd are the price of one step on your own
+    key (None under older price lists)."""
     providers: list = field(default_factory=list)
     default_models: dict = field(default_factory=dict)
+    step_price_mills: Optional[int] = None
+    step_price_usd: Optional[str] = None
 
     @classmethod
     def from_response(cls, body: dict) -> "OwnKeyModels":
@@ -580,6 +625,8 @@ class OwnKeyModels:
         return cls(
             providers=list(body.get("providers") or []),
             default_models=dict(body.get("default_models") or {}),
+            step_price_mills=_opt_int(body.get("step_price_mills")),
+            step_price_usd=_opt_str(body.get("step_price_usd")),
         )
 
 

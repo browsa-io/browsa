@@ -2,6 +2,30 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.10.0 (`@browsa/mcp` only, 2026-12-01)
+
+No breaking change.
+
+### Added
+
+- `@browsa/mcp`: `run_task` answers with `credits_charged_usd` (the exact charge in dollars) beside `credits_charged`; `start_browser` answers with `cost_usd`; `fetch_page` shows the page's `cost` in dollars. `credits` and `list_models` pass through the exact fields the API now sends (`balance_usd`, `balance_mills`, `prices.mills`, `step_price_mills`, `step_price_usd`). Each is left out when the API does not send it.
+
+### Changed
+
+- `@browsa/mcp`: tool descriptions no longer say hosted tiers add a flat credit fee per task. A task is billed per step taken: $0.01 a step on `browsa` and `browsa-fast`, $0.03 on `browsa-smart`, $0.01 with your own key. `fetch_page` names its price: $0.003 a page, $0.012 a protected page. The `WAIT_TIMEOUT` answer no longer says "1 credit was charged".
+
+## 0.9.0 (npm `browsa` and PyPI `browsa`, 2026-12-01)
+
+No breaking change.
+
+### Added
+
+- npm and PyPI `browsa`: the exact dollar amounts of price list v3. `HostedModel` has `stepPriceMills` / `stepPriceUsd` (Python: `step_price_mills`, `step_price_usd`), and so does the own-key part of `models()`. `Job`, `Session` and `SessionTurn` have `creditsChargedUsd` (Python: `credits_charged_usd`), a string with 3 decimals. TypeScript: new types `Credits` (`balance_mills`, `balance_usd`, `prices.mills` with `task_step_by_model`), `PriceAmount` and `WithCostUsd` (`cost_usd` on `scrape`, `extract`, `createAgent` and `getAgent` answers); `credits()` now returns `Credits`. Python: `Credits` and `PriceAmount` typed dicts. Every new field is optional and is unset when the API does not send it.
+
+### Changed
+
+- npm and PyPI `browsa`: docs no longer say hosted tiers add a flat credit fee per task. A task is billed per step taken: $0.01 a step on `browsa` and `browsa-fast`, $0.03 on `browsa-smart`, $0.01 with your own key. `creditsPerTask` / `credits_per_task` stay, and read 0 under price list v3. The `browsa models` command shows `$x/step` when the API sends it.
+
 ## 0.9.1 (`@browsa/mcp` only, 2026-11-30)
 
 No breaking change.

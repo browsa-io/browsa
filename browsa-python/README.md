@@ -82,12 +82,12 @@ A task runs on one of Browsa's hosted tiers, or on any provider model with your 
 | `"browsa-smart"` | For harder tasks |
 | anything else, e.g. `"anthropic:claude-sonnet-5-5"` | A provider model, run with your own key (`llm_api_key`, `llm_key_id` or the workspace default) |
 
-Hosted tiers need no LLM key and add a flat number of credits per task. Which model each tier runs on, and what it costs, are server settings that can change, so read them from `models()` (free, read-only) instead of hardcoding them:
+Hosted tiers need no LLM key and are billed per step taken, with no flat fee per task: $0.01 a step on `browsa` and `browsa-fast`, $0.03 on `browsa-smart`, $0.01 with your own key. Which model each tier runs on, and what it costs, are server settings that can change, so read them from `models()` (free, read-only) instead of hardcoding them:
 
 ```python
 m = c.models()
 for tier in m.hosted:
-    print(tier.id, tier.model, tier.reasoning, tier.credits_per_task, tier.default)
+    print(tier.id, tier.model, tier.reasoning, tier.step_price_usd, tier.default)  # step_price_usd: "0.010"
 print(m.own_key.providers, m.own_key.default_models)
 ```
 
@@ -255,7 +255,7 @@ while not job.is_terminal:
 
 ### Sessions: follow-up messages on the same browser
 
-Start a task with `create_session` and the browser stays up after it ends (15 minutes by default, `browser_ttl_seconds` up to 3600), so you can send follow-ups that continue on the same page. A follow-up pays no new browser, only the task's base and step credits.
+Start a task with `create_session` and the browser stays up after it ends (15 minutes by default, `browser_ttl_seconds` up to 3600), so you can send follow-ups that continue on the same page. A follow-up pays no new browser, only the task's steps.
 
 ```python
 s = c.create_session("Go to example.com and return the page title.", llm="browsa")

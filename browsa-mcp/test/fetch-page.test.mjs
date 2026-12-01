@@ -78,7 +78,7 @@ describe("fetch_page", () => {
     assert.match(r.text, /raise wait_ms/);
     assert.match(r.text, /different wait_for selector/);
     assert.match(r.text, /call open and observe in a real browser/);
-    assert.match(r.text, /1 credit was charged/);
+    assert.match(r.text, /charged as a fetch/);
   });
 
   test("400, 402, blocked and unreachable each say what to do", async () => {

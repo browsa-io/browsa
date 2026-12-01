@@ -61,6 +61,8 @@ export interface Job {
   errorMessage?: string;
   errorCode?: string;
   creditsCharged?: number;
+  /** `creditsCharged` in US dollars, 3 decimals, exact (price list v3). Unset when the API did not send it. */
+  creditsChargedUsd?: string;
   finalResult?: string;
   inputQuestion?: string;
   resultUrl?: string;
@@ -244,6 +246,52 @@ export interface Usage {
  * One hosted tier from GET /v1/models. The model, fallbacks, default
  * reasoning and credits are server settings and can change.
  */
+/** An amount of price list v3: mills (1 mill = $0.001, 100 mills = 1 credit) and the same in US dollars with 3 decimals. */
+export interface PriceAmount {
+  mills: number;
+  usd: string;
+}
+
+/**
+ * GET /v1/credits. `balance` is whole credits, rounded down; `balance_mills`
+ * and `balance_usd` are exact. `prices.mills` is the whole price list under
+ * price list v3 and is absent under older price lists. Fields not typed here
+ * are still on the object.
+ */
+export interface Credits {
+  workspace_id?: string;
+  /** Whole credits, rounded down. */
+  balance: number;
+  /** Exact balance in mills (1 mill = $0.001; 1 credit = 100 mills). */
+  balance_mills?: number;
+  /** Exact balance in US dollars, 3 decimals (for example "59.400"). */
+  balance_usd?: string;
+  prices?: {
+    /** Price list v3 only. */
+    mills?: {
+      mills_per_credit?: number;
+      browser?: { per_hour?: PriceAmount; minimum?: PriceAmount; [k: string]: unknown };
+      task_step?: PriceAmount;
+      /** Price per step by model: browsa, browsa-fast, browsa-smart and own_key. */
+      task_step_by_model?: Record<string, PriceAmount>;
+      replay_step?: PriceAmount;
+      scrape_page?: PriceAmount;
+      scrape_protected_page?: PriceAmount;
+      [k: string]: unknown;
+    };
+    [k: string]: unknown;
+  };
+  [k: string]: any;
+}
+
+/** The exact dollar amount that comes with a charge or a reservation (price list v3). */
+export interface WithCostUsd {
+  /** Credits charged, whole credits. */
+  cost_credits?: number;
+  /** The same charge in US dollars, 3 decimals, exact (for example "0.003"). */
+  cost_usd?: string;
+}
+
 export interface HostedModel {
   /** What to pass as `llm`: "browsa", "browsa-fast" or "browsa-smart". */
   id: string;
@@ -253,8 +301,12 @@ export interface HostedModel {
   fallbackModels: string[];
   /** The tier's default reasoning level; null means the model's own default. */
   reasoning: Reasoning | string | null;
-  /** Flat number of credits the tier adds to a task. Unset if the server did not say. */
+  /** Flat credits a task on this tier added (price lists v1/v2). 0 under price list v3, which has no flat fee: see `stepPriceMills`. Unset if the server did not say. */
   creditsPerTask?: number;
+  /** Price list v3: the price of one step on this tier, in mills (1 mill = $0.001), model included. Unset under older price lists. */
+  stepPriceMills?: number;
+  /** `stepPriceMills` in US dollars, 3 decimals (for example "0.030"). Unset under older price lists. */
+  stepPriceUsd?: string;
   /** True for the default hosted model. */
   default: boolean;
 }
@@ -267,6 +319,10 @@ export interface Models {
     providers: (LLMKeyProvider | string)[];
     /** The model used for each provider when `llm` is omitted. */
     defaultModels: Record<string, string>;
+    /** Price list v3: the price of one step on your own key, in mills. Unset under older price lists. */
+    stepPriceMills?: number;
+    /** `stepPriceMills` in US dollars, 3 decimals. Unset under older price lists. */
+    stepPriceUsd?: string;
   };
   raw: Record<string, unknown>;
 }
@@ -312,6 +368,8 @@ export interface SessionTurn {
   stepCount: number;
   durationSeconds: number | null;
   creditsCharged: number;
+  /** `creditsCharged` in US dollars, 3 decimals, exact. Unset when the API did not send it. */
+  creditsChargedUsd?: string;
   llm?: string;
   liveUrl?: string;
   createdAt?: string;
@@ -373,6 +431,8 @@ export interface Session {
   agentId?: string;
   browser: SessionBrowser;
   creditsCharged: number;
+  /** `creditsCharged` in US dollars, 3 decimals, exact. Unset when the API did not send it. */
+  creditsChargedUsd?: string;
   turnCount: number;
   turns: SessionTurn[];
   createdAt?: string;
@@ -495,8 +555,9 @@ export interface CreateTaskOptions {
    * Model id (e.g. "anthropic:claude-sonnet-5-5") to run with your own key,
    * or a hosted tier: "browsa" (the default hosted model), "browsa-fast"
    * (fastest and lightest) or "browsa-smart" (for harder tasks). Hosted
-   * tiers need no LLM key and add a flat number of credits per task;
-   * models() lists them and what they cost. May be omitted when the
+   * tiers need no LLM key and are billed per step taken (price list v3,
+   * no flat fee; $0.01 a step on browsa and browsa-fast, $0.03 on
+   * browsa-smart; $0.01 with your own key); models() lists the prices. May be omitted when the
    * workspace has a default saved key: the first default in the order
    * anthropic, openai, google is used with that provider's default model.
    */
@@ -766,11 +827,15 @@ function snakeToModels(body: Record<string, any>): Models {
       fallbackModels: Array.isArray(h?.fallback_models) ? h.fallback_models : [],
       reasoning: typeof h?.reasoning === "string" ? h.reasoning : null,
       creditsPerTask: typeof h?.credits_per_task === "number" ? h.credits_per_task : undefined,
+      ...(typeof h?.step_price_mills === "number" ? { stepPriceMills: h.step_price_mills } : {}),
+      ...(typeof h?.step_price_usd === "string" ? { stepPriceUsd: h.step_price_usd } : {}),
       default: !!h?.default,
     })),
     ownKey: {
       providers: Array.isArray(own.providers) ? own.providers : [],
       defaultModels: own.default_models && typeof own.default_models === "object" ? own.default_models : {},
+      ...(typeof own.step_price_mills === "number" ? { stepPriceMills: own.step_price_mills } : {}),
+      ...(typeof own.step_price_usd === "string" ? { stepPriceUsd: own.step_price_usd } : {}),
     },
     raw: b,
   };
@@ -794,6 +859,7 @@ function snakeToJob(body: Record<string, any>): Job {
     errorMessage: body.error_message,
     errorCode: body.error_code,
     creditsCharged: body.credits_charged,
+    creditsChargedUsd: typeof body.credits_charged_usd === "string" ? body.credits_charged_usd : undefined,
     finalResult: typeof result?.final_result === "string" ? result.final_result : undefined,
     inputQuestion: body.input_question,
     resultUrl: body.result_url,
@@ -891,6 +957,7 @@ function snakeToSession(body: Record<string, any>): Session {
       credits: Number(b.credits || 0),
     },
     creditsCharged: Number(body.credits_charged || 0),
+    creditsChargedUsd: typeof body.credits_charged_usd === "string" ? body.credits_charged_usd : undefined,
     turnCount: Number(body.turn_count || 0),
     turns: (Array.isArray(body.turns) ? body.turns : []).map((t: any) => ({
       jobId: t.job_id || "",
@@ -902,6 +969,7 @@ function snakeToSession(body: Record<string, any>): Session {
       stepCount: Number(t.step_count || 0),
       durationSeconds: typeof t.duration_seconds === "number" ? t.duration_seconds : null,
       creditsCharged: Number(t.credits_charged || 0),
+      creditsChargedUsd: typeof t.credits_charged_usd === "string" ? t.credits_charged_usd : undefined,
       llm: t.llm,
       liveUrl: t.live_url,
       createdAt: t.created_at,
@@ -2368,7 +2436,7 @@ export class Client {
    * POST /v1/tasks with keep_browser: true. Runs the first task of a session
    * and keeps its browser up afterwards, until browserTtlSeconds after it
    * launched (300 to 3600, default 900). Same price as a normal task browser
-   * (5 credits). Returns the accepted job; `job.sessionId` (equal to
+   * (billed per minute at $0.10 an hour). Returns the accepted job; `job.sessionId` (equal to
    * `job.id`) is what sendMessage, getSession and stopSession take. Takes
    * every createTask option, including agentId.
    */
@@ -2386,7 +2454,7 @@ export class Client {
    * previous turn's model, but a BYOK llmApiKey must be sent again on every
    * message (keys are deleted when a task ends), or use a hosted tier
    * (llm "browsa", "browsa-fast" or "browsa-smart"). A follow-up on a kept
-   * burner pays no browser, only the task's base and step credits.
+   * burner pays no new browser, only the task's steps.
    * `reasoning` applies to this turn.
    *
    * Throws APIError with code BROWSER_EXPIRED (409) when the browser is gone
@@ -2742,7 +2810,7 @@ export class Client {
     return r.keys || [];
   }
 
-  async credits(): Promise<Record<string, any>> {
+  async credits(): Promise<Credits> {
     return this.request("GET", "/v1/credits");
   }
 
@@ -2777,7 +2845,7 @@ export class Client {
   // fire-and-poll (returns a Job envelope); without, the server blocks
   // until done.
 
-  async scrape(url: string, opts: QuickWaitOptions & { async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & { ready?: QuickReady }> {
+  async scrape(url: string, opts: QuickWaitOptions & { async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady }> {
     const { async: isAsync, idempotencyKey, ...rest } = opts;
     const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
     return this.request("POST", "/v1/quick/scrape" + (isAsync ? "?async=true" : ""), {
@@ -2787,7 +2855,7 @@ export class Client {
     });
   }
 
-  async extract(url: string, opts: QuickWaitOptions & { schema?: unknown; prompt?: string; async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & { ready?: QuickReady }> {
+  async extract(url: string, opts: QuickWaitOptions & { schema?: unknown; prompt?: string; async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady }> {
     const { async: isAsync, idempotencyKey, ...rest } = opts;
     const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
     return this.request("POST", "/v1/quick/extract" + (isAsync ? "?async=true" : ""), {
@@ -2870,7 +2938,7 @@ export class Client {
     mediaDevicesMode?: string; portScanProtection?: string;
     proxy?: Proxy; proxyId?: string;
     [k: string]: any;
-  } = {}): Promise<Record<string, any>> {
+  } = {}): Promise<Record<string, any> & WithCostUsd> {
     const body: Record<string, any> = {};
     const map: Record<string, string> = {
       ttl: "ttl", country: "country", persona: "persona",
@@ -2896,7 +2964,7 @@ export class Client {
     return this.request("POST", "/v1/agents", { body });
   }
 
-  async getAgent(agentId: string): Promise<Record<string, any>> {
+  async getAgent(agentId: string): Promise<Record<string, any> & WithCostUsd & { credits_charged_usd?: string }> {
     return this.request("GET", `/v1/agents/${encodeURIComponent(agentId)}`);
   }
 

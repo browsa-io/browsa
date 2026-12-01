@@ -634,8 +634,10 @@ class Client:
            default model.
         4. A hosted tier: ``llm="browsa"`` (the default hosted model),
            ``"browsa-fast"`` (fastest and lightest) or ``"browsa-smart"``
-           (for harder tasks). No LLM key needed; each adds a flat number of
-           credits per task. models() lists the tiers and what they cost.
+           (for harder tasks). No LLM key needed; hosted tiers are billed per
+           step taken, with no flat fee per task ($0.01 a step on ``browsa``
+           and ``browsa-fast``, $0.03 on ``browsa-smart``; $0.01 with your own
+           key). models() lists the tiers and their step prices.
 
         So with a default key saved in the dashboard you can omit both
         ``llm`` and ``llm_api_key``. See run_task() to block until completion.
@@ -1385,6 +1387,14 @@ class Client:
         return body.get("keys") if isinstance(body, dict) else []
 
     def credits(self) -> dict:
+        """GET /v1/credits: the balance, top-up packs and the price list.
+
+        ``balance`` is whole credits, rounded down; ``balance_usd`` (a string
+        with 3 decimals) and ``balance_mills`` (1 mill = $0.001) are exact.
+        Under price list v3, ``prices["mills"]`` has every price, e.g.
+        ``prices["mills"]["task_step_by_model"]["browsa"]["usd"]``. See
+        ``browsa.Credits``.
+        """
         return self._t.request("GET", "/v1/credits")
 
     def proxy_network(self) -> ProxyNetwork:
@@ -1423,7 +1433,9 @@ class Client:
                wait_until: Optional[str] = None, wait_for: Optional[str] = None,
                wait_for_response: Optional[dict] = None, **opts: Any) -> dict:
         """POST /v1/quick/scrape — fetch a URL and return rendered HTML +
-        readable text + metadata. No LLM involved. ~5s typical.
+        readable text + metadata. No LLM involved. ~5s typical. $0.003 a
+        page, $0.012 a protected page; the answer has ``cost_usd`` (a string
+        with 3 decimals, exact) beside ``cost_credits`` (whole credits).
 
         Args:
             url: Target URL.

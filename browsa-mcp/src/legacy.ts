@@ -64,8 +64,8 @@ export const legacyTools = [
             `LLM identifier, provider:model, e.g. anthropic:claude-sonnet-5-5` +
             `${DEFAULT_LLM ? ` (default: ${DEFAULT_LLM})` : ""}. Omit to use the workspace's default saved key ` +
             `with its provider's default model; if no key is saved at all, the task runs on Browsa's hosted ` +
-            `model and the result says so. Hosted tiers need no LLM key and add a flat credit surcharge per ` +
-            `task (see list_models): "browsa" (default hosted model), "browsa-fast" (fastest and lightest), ` +
+            `model and the result says so. Hosted tiers need no LLM key and are billed per step taken, with no flat fee per ` +
+            `task ($0.01 a step on browsa and browsa-fast, $0.03 on browsa-smart; $0.01 with your own key; see list_models): "browsa" (default hosted model), "browsa-fast" (fastest and lightest), ` +
             `"browsa-smart" (for harder tasks). When you name a model, there is no hosted fallback.`,
         },
         reasoning: REASONING_PROP,
@@ -247,7 +247,7 @@ export const legacyTools = [
   },
   {
     name: "credits",
-    description: "Get the current credit balance + available top-up packs.",
+    description: "Get the current credit balance (whole credits, rounded down) with the exact balance_usd and balance_mills, the available top-up packs and the price list (prices.mills, with the price per step by model). Read-only and free.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -342,7 +342,7 @@ export const legacyTools = [
     name: "list_models",
     description:
       "List the hosted tiers (browsa, browsa-fast, browsa-smart: the model each runs on, its default reasoning " +
-      "and credits per task) and the providers a saved or per-task LLM key can be for. Read-only and free.",
+      "and the price per step in mills and US dollars: step_price_mills, step_price_usd) and the providers a saved or per-task LLM key can be for. Read-only and free.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -509,10 +509,10 @@ const NO_KEY_HELP =
   "or set BROWSA_LLM_API_KEY in the MCP env, or pass llm:\"browsa\" to run on Browsa's hosted model.";
 
 const HOSTED_FALLBACK_TASK_NOTE =
-  "No saved LLM key found, so this ran on Browsa's hosted model (adds credits per task; see list_models). " +
+  "No saved LLM key found, so this ran on Browsa's hosted model (billed per step taken; see list_models for the price). " +
   `Save a key at ${LLM_KEYS_URL} to use your own.`;
 const HOSTED_FALLBACK_SCHEDULE_NOTE =
-  "No saved LLM key found, so this schedule runs on Browsa's hosted model (adds credits per run; see list_models). " +
+  "No saved LLM key found, so this schedule runs on Browsa's hosted model (billed per step taken; see list_models for the price). " +
   `Save a key at ${LLM_KEYS_URL} and create the schedule again to use your own.`;
 
 // Zero-config: the caller named no model and no key (and no env default
@@ -833,6 +833,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           steps: `${job.stepCount}/${job.progressTotal}`,
           live_url: job.liveUrl,
           credits_charged: job.creditsCharged,
+          ...(typeof job.raw?.credits_charged_usd === "string" ? { credits_charged_usd: job.raw.credits_charged_usd } : {}),
           ...proxyUsage(job.raw),
           llm_key_masked: job.raw?.llm_key_masked,
           llm_key_source: job.raw?.llm_key_source,
@@ -888,6 +889,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           live_url: a.live_url,
           expires_at: a.expires_at,
           credits_charged: a.cost_credits,
+          ...(typeof a.cost_usd === "string" ? { cost_usd: a.cost_usd } : {}),
           ...proxyUsage(a),
           egress: args.proxy?.network ? `Browsa ${args.proxy.network} proxy network` : args.proxy ? "your proxy" : "Browsa's data-center IP",
           note: "Call stop_browser with this browser_id when you are done.",

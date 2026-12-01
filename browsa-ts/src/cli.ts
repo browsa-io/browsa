@@ -209,7 +209,8 @@ async function main() {
         if (json) return out(r.raw, true);
         if (!r.hosted.length) console.log("no hosted models");
         for (const h of r.hosted) {
-          const credits = h.creditsPerTask != null ? `+${h.creditsPerTask} credits/task` : "-";
+          const credits = h.stepPriceUsd != null ? `$${h.stepPriceUsd}/step`
+            : h.creditsPerTask != null ? `+${h.creditsPerTask} credits/task` : "-";
           console.log(`${h.id}  ${h.model || "-"}  reasoning=${h.reasoning ?? "default"}  ${credits}${h.default ? "  [default]" : ""}`);
         }
         if (r.ownKey.providers.length) {
