@@ -34,7 +34,7 @@ Usage:
   browsa ledger [--limit N]               Per-job credit ledger
   browsa keys                             List API keys
   browsa webhooks                         List webhooks
-  browsa identities                       List persistent identities
+  browsa identities                       List saved profiles (older name of: browsa profiles list)
   browsa llm-keys                         List saved LLM keys (masked)
   browsa models                           List hosted models and own-key providers
   browsa run "<task>"                     Run a browser task
@@ -71,6 +71,18 @@ Drive a Phantom browser:
   browsa browser stop <id>                Stop a browser
   browsa browser observe <id>             Print the page as text, one element per line
   browsa browser act <id> '<json>'        Do one action, e.g. '{"action":"click","id":14}'
+
+Saved profiles (keep cookies and logins between browsers):
+  browsa profiles [list]                  List saved profiles
+  browsa profiles create [--name N] [--notes T]   Create one and open its first browser ($1.00)
+  browsa profiles get <id>                Show one profile
+  browsa profiles open <id> [--url <url>] Open a browser on it
+  browsa profiles close <id>              Stop its open browser (the profile stays)
+  browsa profiles rename <id> "<name>"    Set the name ("" clears it)
+  browsa profiles notes <id> "<text>"     Set the notes ("" clears them)
+  browsa profiles delete <id>             Delete it for good, with its cookies
+  browsa profiles runs <id> [--limit N]   Its browser sessions, newest first
+  browsa profiles live <id> [--control]   Phantom Live link to its open browser
 
 Global flags:
   --json                  Print raw JSON envelopes (pipe to jq)
@@ -222,14 +234,101 @@ async function main() {
         return;
       }
       case "identities": {
-        // GET /v1/agents also lists recent burners; identities are the persistent ones.
+        // GET /v1/agents also lists recent burners; saved profiles are the persistent ones.
         const r = (await c.listIdentities()).filter((a) => a.mode === "persistent");
         if (json) return out(r, true);
-        if (!r.length) console.log("no persistent identities");
+        if (!r.length) console.log("no saved profiles");
         for (const a of r) {
           console.log(`${a.id ?? "-"}  ${a.persona ?? a.options?.os_type ?? "-"}  ${a.status ?? "-"}  trust=${a.trust_score ?? "-"}`);
         }
         return;
+      }
+      case "profiles": {
+        const sub = args.positional[1] ?? "list";
+        const id = args.positional[2];
+        const needId = (): string => {
+          if (!id) { console.error(`error: usage: browsa profiles ${sub} <id>`); process.exit(2); }
+          return id;
+        };
+        const label = (a: Record<string, any>) => `${a.id ?? "-"}  ${a.name || a.persona || "-"}  ${a.status ?? "-"}${a.open_session ? "  open" : ""}`;
+        switch (sub) {
+          case "list": {
+            const r = await c.listProfiles({ includeDeleted: args.flags["include-deleted"] === true });
+            if (json) return out(r, true);
+            if (!r.length) console.log("no saved profiles");
+            for (const a of r) console.log(label(a));
+            return;
+          }
+          case "create": {
+            const opts: Record<string, any> = {};
+            if (typeof args.flags.name === "string") opts.name = args.flags.name;
+            if (typeof args.flags.notes === "string") opts.notes = args.flags.notes;
+            const r = await c.createProfile(opts);
+            if (json) return out(r, true);
+            console.log(`id: ${r.id ?? r.agent_id ?? "-"}`);
+            const connect = r.cdp_url ?? r.cdp_http;
+            if (connect) console.log(`connect: ${connect}`);
+            if (r.live_url) console.log(`live: ${r.live_url}`);
+            return;
+          }
+          case "get": {
+            const r = await c.getProfile(needId());
+            if (json) return out(r, true);
+            console.log(label(r));
+            if (r.notes) console.log(`notes: ${r.notes}`);
+            if (r.open_session) console.log(`open until: ${r.open_session.expires_at}`);
+            return;
+          }
+          case "open": {
+            const r = await c.openProfile(needId(), typeof args.flags.url === "string" ? { startUrl: args.flags.url } : {});
+            if (json) return out(r, true);
+            console.log(`id: ${r.id ?? id}`);
+            const connect = r.cdp_url ?? r.cdp_http;
+            if (connect) console.log(`connect: ${connect}`);
+            if (r.live_url) console.log(`live: ${r.live_url}`);
+            return;
+          }
+          case "close": {
+            const r = await c.closeProfile(needId());
+            if (json) return out(r, true);
+            console.log(r.closed_sessions?.length ? `closed ${id}` : `nothing was open on ${id}`);
+            return;
+          }
+          case "rename":
+          case "notes": {
+            const pid = needId();
+            const value = args.positional[3];
+            if (value === undefined) { console.error(`error: usage: browsa profiles ${sub} <id> "<text>"`); process.exit(2); }
+            const r = await c.updateProfile(pid, sub === "rename" ? { name: value } : { notes: value });
+            if (json) return out(r, true);
+            console.log(label(r));
+            return;
+          }
+          case "delete": {
+            await c.deleteProfile(needId());
+            if (json) return out({ deleted: true, id }, true);
+            console.log(`deleted ${id}`);
+            return;
+          }
+          case "runs": {
+            const limit = args.flags.limit !== undefined ? parseInt(String(args.flags.limit), 10) : undefined;
+            const r = await c.profileRuns(needId(), limit ? { limit } : {});
+            if (json) return out(r, true);
+            if (!r.sessions.length) console.log("no sessions yet");
+            for (const x of r.sessions) console.log(`${x.id}  ${x.status}  ${x.started_at}  ${x.seconds}s  $${x.cost_usd}`);
+            return;
+          }
+          case "live": {
+            const r = await c.profileLive(needId(), args.flags.control === true ? { scope: "control" } : {});
+            if (json) return out(r, true);
+            console.log(`live: ${r.live_url}`);
+            if (r.expires_at) console.log(`expires: ${r.expires_at}`);
+            return;
+          }
+          default:
+            console.error("error: usage: browsa profiles list|create|get|open|close|rename|notes|delete|runs|live");
+            process.exit(2);
+        }
       }
       case "run": {
         const task = args.positional[1];

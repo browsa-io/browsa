@@ -24,7 +24,7 @@ async function withMock(routes, fn) {
 const cli = (base, ...args) =>
   run("node", ["dist/cli.js", ...args, "--base", base], { env: { ...process.env, BROWSA_API_KEY: "agt_test_cli" } });
 
-test("identities lists persistent identities only, with full ids", async () => {
+test("identities lists saved profiles only, with full ids", async () => {
   await withMock({
     "GET /v1/agents": { agents: [
       { id: "agt_burner_0001", mode: "burner", status: "failed", options: { os_type: "OS_TYPE_MACOS" } },
@@ -42,7 +42,7 @@ test("empty lists say so instead of printing nothing", async () => {
     "GET /v1/webhooks": { webhooks: [] },
     "GET /v1/llm-keys": { llm_keys: [] },
   }, async (base) => {
-    assert.equal((await cli(base, "identities")).stdout.trim(), "no persistent identities");
+    assert.equal((await cli(base, "identities")).stdout.trim(), "no saved profiles");
     assert.equal((await cli(base, "webhooks")).stdout.trim(), "no webhooks");
     assert.match((await cli(base, "llm-keys")).stdout, /^no saved LLM keys/);
   });

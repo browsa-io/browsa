@@ -37,6 +37,12 @@ export async function apiPost(path: string, payload: unknown, timeoutMs = 90_000
   }), { idempotent: false }));
 }
 
+export async function apiPatch(path: string, payload: unknown, timeoutMs = 30_000): Promise<any> {
+  return parse(await fetchRetry(`${BASE_URL}${path}`, () => ({
+    method: "PATCH", headers: headers(true), body: JSON.stringify(payload ?? {}), signal: AbortSignal.timeout(timeoutMs),
+  }), { idempotent: false }));
+}
+
 export async function apiDelete(path: string, timeoutMs = 30_000): Promise<any> {
   return parse(await fetchRetry(`${BASE_URL}${path}`,
     () => ({ method: "DELETE", headers: headers(false), signal: AbortSignal.timeout(timeoutMs) }), { idempotent: true }));

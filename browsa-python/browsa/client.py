@@ -1049,7 +1049,7 @@ class Client:
     def stop_session(self, session_id: str) -> Session:
         """POST /v1/sessions/:id/stop: cancel a turn still in progress (it
         keeps its browser charge, like any cancel) and stop the browser (a
-        burner is destroyed; an identity session is closed and its cookies
+        burner is destroyed; a saved-profile session is closed and its cookies
         saved). Idempotent. Returns the session after the stop."""
         return Session.from_response(self._t.request("POST", f"/v1/sessions/{session_id}/stop"))
 
@@ -1650,7 +1650,7 @@ class Client:
     def fingerprint(self, agent_id: str) -> dict:
         """GET /v1/agents/:id/fingerprint — return the wire-level fingerprint
         preview (navigator, screen, webgl, timezone, canvas, audio, tls).
-        Lets you pin an identity and validate it against your own
+        Lets you pin a saved profile and validate it against your own
         anti-fingerprint test suite before running tasks. Competitor parity-plus:
         browser-use cloud profiles don't expose this at all."""
         return self._t.request("GET", f"/v1/agents/{agent_id}/fingerprint")
@@ -1658,14 +1658,14 @@ class Client:
     def trust_breakdown(self, agent_id: str) -> dict:
         """GET /v1/agents/:id/trust — return the per-factor breakdown of the
         agent's trust_score (baseline + mode + os + warmup + age + sessions +
-        harness signal). Tells you WHY the identity scored what it did and
+        harness signal). Tells you WHY the profile scored what it did and
         which knob to turn to raise it (e.g. add a warmup_recipe, or
         promote burner → persistent)."""
         return self._t.request("GET", f"/v1/agents/{agent_id}/trust")
 
     def detection_signal(self, agent_id: str) -> dict:
         """GET /v1/agents/:id/detection-signal — return the most-recent
-        detection-harness verdict for this identity's fingerprint shape.
+        detection-harness verdict for this profile's fingerprint shape.
         Returns {signal: null} when no recent harness run is on file
         (trust score falls back to the static formula). When populated,
         includes sites_tested + sites_passed + per-site verdicts.
@@ -1973,9 +1973,127 @@ class Client:
     def list_team(self) -> dict:
         return self._t.request("GET", "/v1/team/members")
 
-    # ── Persistent identities ────────────────────────────────────────────
+    # ── Saved profiles (/v1/profiles) ─────────────────────────────
+    # A saved profile keeps cookies, logins and fingerprint between browsers.
+    # The older names (create_agent(persona=...), list_identities,
+    # open_session) are the same thing and still work.
+
+    def create_profile(self, *, name: Optional[str] = None, notes: Optional[str] = None,
+                       country: Optional[str] = None, os_type: Optional[str] = None,
+                       ja3_profile: Optional[str] = None,
+                       screen_resolution: Optional[str] = None,
+                       webrtc_mode: Optional[str] = None,
+                       geolocation_mode: Optional[str] = None,
+                       geolocation_data: Optional[str] = None,
+                       media_devices_mode: Optional[str] = None,
+                       port_scan_protection: Optional[str] = None,
+                       proxy: Optional[Proxy] = None,
+                       proxy_id: Optional[str] = None,
+                       idle_timeout: Optional[str] = None,
+                       captcha: Optional[str] = None,
+                       idempotency_key: Optional[str] = None,
+                       **opts: Any) -> dict:
+        """POST /v1/profiles: create a saved profile and open its first
+        browser. A saved profile keeps its cookies, logins and fingerprint
+        between browsers. Charges 10 credits ($1.00) now and 10 more every
+        30 days. ``name`` (up to 80 characters) and ``notes`` (up to 1500)
+        can be changed later with update_profile(). The other options are
+        those of create_agent(). The older way is create_agent(persona=...)."""
+        body: dict = {}
+        for k, v in {
+            "name": name, "notes": notes, "country": country, "os_type": os_type,
+            "ja3_profile": ja3_profile, "screen_resolution": screen_resolution,
+            "webrtc_mode": webrtc_mode, "geolocation_mode": geolocation_mode,
+            "geolocation_data": geolocation_data, "media_devices_mode": media_devices_mode,
+            "port_scan_protection": port_scan_protection, "proxy": proxy,
+            "proxy_id": proxy_id, "idle_timeout": idle_timeout, "captcha": captcha,
+        }.items():
+            if v is not None:
+                body[k] = v
+        body.update(opts)
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
+        return self._t.request("POST", "/v1/profiles", body=body, extra_headers=headers)
+
+    def list_profiles(self, *, include_deleted: bool = False, limit: Optional[int] = None,
+                      status: Optional[str] = None) -> list[dict]:
+        """GET /v1/profiles: the workspace's saved profiles, newest first.
+        Deleted ones only with ``include_deleted=True``. (list_identities()
+        is the older name and also returns temporary browsers.)"""
+        body = self._t.request("GET", "/v1/profiles", query={
+            "limit": limit, "include_deleted": "true" if include_deleted else None, "status": status})
+        return list((body or {}).get("agents") or []) if isinstance(body, dict) else []
+
+    def get_profile(self, profile_id: str) -> dict:
+        """GET /v1/profiles/:id. A temporary browser's id is a NotFoundError."""
+        return self._t.request("GET", f"/v1/profiles/{profile_id}")
+
+    def update_profile(self, profile_id: str, *, name: Optional[str] = None,
+                       notes: Optional[str] = None) -> dict:
+        """PATCH /v1/profiles/:id: set ``name``, ``notes`` or both. A field
+        you leave out stays; an empty string clears it. Free."""
+        body: dict = {}
+        if name is not None:
+            body["name"] = name
+        if notes is not None:
+            body["notes"] = notes
+        if not body:
+            raise ValueError("update_profile: pass name, notes or both")
+        return self._t.request("PATCH", f"/v1/profiles/{profile_id}", body=body)
+
+    def delete_profile(self, profile_id: str) -> None:
+        """DELETE /v1/profiles/:id: deletes the profile for good, with its
+        cookies and logins. To stop only the browser use close_profile()."""
+        self._t.request("DELETE", f"/v1/profiles/{profile_id}")
+
+    def open_profile(self, profile_id: str, *, start_url: Optional[str] = None,
+                     country: Optional[str] = None, ttl: Optional[str] = None,
+                     until_stopped: bool = False, idle_timeout: Optional[str] = None,
+                     idempotency_key: Optional[str] = None) -> dict:
+        """POST /v1/profiles/:id/sessions: open a browser on the profile,
+        with its cookies. ``start_url`` is the page it opens on
+        (``initial_url`` on the wire). Charged per started hour."""
+        body: dict = {}
+        if start_url is not None:
+            body["initial_url"] = start_url
+        if country is not None:
+            body["country"] = country
+        if ttl is not None:
+            body["ttl"] = ttl
+        if until_stopped:
+            body["until_stopped"] = True
+        if idle_timeout is not None:
+            body["idle_timeout"] = idle_timeout
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
+        return self._t.request("POST", f"/v1/profiles/{profile_id}/sessions", body=body, extra_headers=headers)
+
+    def close_profile(self, profile_id: str) -> dict:
+        """DELETE /v1/profiles/:id/sessions: stop the open browser and save
+        its cookies; the profile stays. Nothing open is not an error
+        (``closed_sessions`` is empty)."""
+        return self._t.request("DELETE", f"/v1/profiles/{profile_id}/sessions")
+
+    def profile_runs(self, profile_id: str, *, limit: Optional[int] = None) -> dict:
+        """GET /v1/profiles/:id/sessions: the profile's browser sessions,
+        newest first: ``{"sessions": [ProfileRun, ...], "total": n}``."""
+        body = self._t.request("GET", f"/v1/profiles/{profile_id}/sessions", query={"limit": limit}) or {}
+        sessions = list(body.get("sessions") or [])
+        return {"sessions": sessions, "total": body.get("total", len(sessions))}
+
+    def profile_live(self, profile_id: str, *, scope: Optional[str] = None,
+                     ttl_seconds: Optional[int] = None) -> dict:
+        """POST /v1/profiles/:id/live: a single-use Phantom Live link to the
+        profile's open browser: ``{live_url, expires_at, scope, agent_id}``.
+        Open one first (open_profile) or it is a 409 NO_OPEN_SESSION."""
+        body: dict = {}
+        if scope is not None:
+            body["scope"] = scope
+        if ttl_seconds is not None:
+            body["ttl_seconds"] = ttl_seconds
+        return self._t.request("POST", f"/v1/profiles/{profile_id}/live", body=body)
 
     def list_identities(self) -> list[dict]:
+        """GET /v1/agents: every browser, saved profiles and recent temporary
+        ones. An older name: list_profiles() lists only the saved profiles."""
         body = self._t.request("GET", "/v1/agents")
         return body.get("agents") if isinstance(body, dict) else []
 
@@ -2254,6 +2372,34 @@ class AsyncClient:
 
     async def list_team(self) -> dict:
         return await asyncio.to_thread(self._sync.list_team)
+
+    # Saved profiles
+    async def create_profile(self, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.create_profile, **kw)
+
+    async def list_profiles(self, **kw: Any) -> list[dict]:
+        return await asyncio.to_thread(self._sync.list_profiles, **kw)
+
+    async def update_profile(self, profile_id: str, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.update_profile, profile_id, **kw)
+
+    async def open_profile(self, profile_id: str, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.open_profile, profile_id, **kw)
+
+    async def profile_runs(self, profile_id: str, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.profile_runs, profile_id, **kw)
+
+    async def profile_live(self, profile_id: str, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.profile_live, profile_id, **kw)
+
+    async def get_profile(self, profile_id: str) -> dict:
+        return await asyncio.to_thread(self._sync.get_profile, profile_id)
+
+    async def close_profile(self, profile_id: str) -> dict:
+        return await asyncio.to_thread(self._sync.close_profile, profile_id)
+
+    async def delete_profile(self, profile_id: str) -> None:
+        await asyncio.to_thread(self._sync.delete_profile, profile_id)
 
     async def list_identities(self) -> list[dict]:
         return await asyncio.to_thread(self._sync.list_identities)

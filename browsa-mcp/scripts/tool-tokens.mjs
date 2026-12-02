@@ -43,6 +43,7 @@ const ROWS = [
   ["schedules only", "schedules,-core"],
   ["webhooks only", "webhooks,-core"],
   ["cdp only", "cdp,-core"],
+  ["profiles only", "profiles,-core"],
   ["admin only", "admin,-core"],
   ["all", "all"],
 ];

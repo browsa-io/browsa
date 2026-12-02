@@ -1,7 +1,7 @@
 // Settings from the environment and the command line. Nothing here writes
 // a file: the server keeps its state in memory only.
 
-export const VERSION = "0.10.1";
+export const VERSION = "0.11.0";
 /** What every call to Browsa says it is (the API counts calls per client and version). */
 export const USER_AGENT = `browsa-mcp/${VERSION}`;
 // Install forms pass optional settings as empty strings: empty means unset.
@@ -85,6 +85,7 @@ export const GROUPS: Record<string, string[]> = {
   cdp: ["start_browser", "stop_browser"],
   captcha: ["solve_captcha_task", "list_captcha_types", "report_captcha_result"],
   captcha_page: ["detect_captcha", "solve_captcha_on_page", "captcha_allowance"],
+  profiles: ["list_profiles", "create_profile", "open_profile", "close_profile", "update_profile", "delete_profile", "profile_runs"],
   admin: ["credits", "list_browsers", "list_identities", "proxy_network", "list_llm_keys", "list_models"],
 };
 

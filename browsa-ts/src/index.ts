@@ -425,7 +425,7 @@ export interface SessionTurn {
 /** The session's browser right now. */
 export interface SessionBrowser {
   status: "starting" | "live" | "closed";
-  /** "burner" or "persistent" (an identity); undefined until known. */
+  /** "burner" or "persistent" (a saved profile); undefined until known. */
   mode?: "burner" | "persistent";
   liveUrl?: string;
   expiresAt?: string;
@@ -437,7 +437,7 @@ export interface SessionBrowser {
   /** Time paid so far (one hour is held at a time). */
   paidUntil?: string;
   idleTimeoutSeconds?: number;
-  /** Credits paid for the browser: 5 for a burner, 1 per identity session. */
+  /** Credits paid for the browser: 5 for a burner, 1 per saved-profile session. */
   credits: number;
 }
 
@@ -1112,6 +1112,82 @@ export interface DownloadedFile {
   modified_at?: string;
 }
 
+/** Whether a browser object is a saved profile or a temporary browser. */
+export type BrowserKind = "profile" | "temporary";
+
+/** The browser session a saved profile has open now (`open_session` on a saved profile; null when none). */
+export interface OpenSession {
+  id: string;
+  started_at: string;
+  expires_at: string;
+}
+
+/** The fields a saved profile adds to a browser object. */
+export interface ProfileFields {
+  /** "profile" for a saved profile, "temporary" for every other browser. */
+  kind?: BrowserKind;
+  /** The profile's name; empty when none. */
+  name?: string;
+  /** Free text; empty when none. */
+  notes?: string;
+  /** The session open now, or null. */
+  open_session?: OpenSession | null;
+}
+
+/** A saved profile as the API returns it. */
+export type Profile = Record<string, any> & WithCostUsd & BrowserUsageFields & ProfileFields;
+
+/** One browser session of a saved profile (profileRuns()). */
+export interface ProfileRun {
+  id: string;
+  started_at: string;
+  /** null while the session is open. */
+  closed_at: string | null;
+  /** Runs up to now while the session is open. */
+  seconds: number;
+  /** What the session was charged in the end, US dollars, 3 decimals. Proxy data is billed apart. */
+  cost_usd: string;
+  status: "running" | "closed" | "failed" | string;
+}
+
+/** What closeProfile() answers. Closing when nothing is open is not an error: `closed_sessions` is empty. */
+export interface ProfileClosed {
+  id: string;
+  status: "closed";
+  closed_sessions: string[];
+  closed_at?: string;
+  browser_was_running?: boolean;
+}
+
+/** Options for createProfile(): the name and notes, plus the options a saved profile takes at creation (the same as createAgent()). */
+export interface CreateProfileOptions {
+  /** The profile's name, up to 80 characters. */
+  name?: string;
+  /** Free text, up to 1500 characters. */
+  notes?: string;
+  country?: string; idleTimeout?: string;
+  osType?: string; ja3Profile?: string;
+  screenResolution?: string; webrtcMode?: string;
+  geolocationMode?: string; geolocationData?: string;
+  mediaDevicesMode?: string; portScanProtection?: string;
+  proxy?: Proxy; proxyId?: string;
+  captcha?: "auto" | "off";
+  /** Sent as the Idempotency-Key header: a retry with the same key does not charge twice. */
+  idempotencyKey?: string;
+  [k: string]: any;
+}
+
+/** Options for openProfile(). */
+export interface OpenProfileOptions {
+  /** The page the browser opens on (sent as `initial_url`). */
+  startUrl?: string;
+  country?: string;
+  ttl?: string;
+  untilStopped?: boolean;
+  idleTimeout?: string;
+  idempotencyKey?: string;
+}
+
 /** Options for createLiveLink(). */
 export interface LiveLinkOptions {
   /** "view" watches only (default); "control" can click and type. */
@@ -1362,7 +1438,7 @@ export interface RunRecipeOptions {
   webhookUrl?: string;
   /** Where the browser leaves from; the recipe's exit when omitted. */
   proxy?: { network?: "auto" | "datacenter" | "residential" | "default"; country?: string };
-  /** Run on a saved identity of this workspace. */
+  /** Run on a saved profile of this workspace. */
   profileId?: string;
   /** Let steps marked mutation (add to cart, submit) run. Off by default. */
   allowMutations?: boolean;
@@ -1596,7 +1672,7 @@ export interface CreateRobotOptions {
   schedule?: RobotSchedule;
   destinations?: RobotDestination[];
   monitors?: RobotMonitor[];
-  /** Run on a saved identity of this workspace. */
+  /** Run on a saved profile of this workspace. */
   profileId?: string;
   settings?: RobotSettings;
 }
@@ -2550,7 +2626,7 @@ export class Client {
   /**
    * POST /v1/sessions/:id/stop. Cancels a turn still in progress (it keeps
    * its browser charge, like any cancel) and stops the browser (a burner is
-   * destroyed; an identity session is closed and its cookies saved).
+   * destroyed; a saved-profile session is closed and its cookies saved).
    * Idempotent. Returns the session after the stop.
    */
   async stopSession(sessionId: string): Promise<Session> {
@@ -2859,7 +2935,7 @@ export class Client {
     return snakeToModels(await this.request<Record<string, any>>("GET", "/v1/models"));
   }
 
-  // ── Keys / Credits / Team / Identities ─────────────────────────────────
+  // ── Keys / Credits / Team / Saved profiles ─────────────────────────────────
 
   async listKeys(): Promise<Array<Record<string, any>>> {
     const r = await this.request<{ keys?: any[] }>("GET", "/v1/keys");
@@ -3066,7 +3142,7 @@ export class Client {
   /**
    * GET /v1/agents/{id}/fingerprint — wire-level fingerprint preview
    * (navigator, screen, webgl, timezone, canvas, audio, tls). Use this
-   * to validate an identity against your own anti-fingerprint test
+   * to validate a saved profile against your own anti-fingerprint test
    * suite before running a task.
    */
   async fingerprint(agentId: string): Promise<Record<string, any>> {
@@ -3075,7 +3151,7 @@ export class Client {
 
   /**
    * GET /v1/agents/{id}/trust — per-factor trust score breakdown so you
-   * can see WHY a given identity scored what it did and which knob to
+   * can see WHY a given profile scored what it did and which knob to
    * turn (warmup_recipe, persistent mode, etc.) to raise it.
    */
   async trustBreakdown(agentId: string): Promise<Record<string, any>> {
@@ -3084,7 +3160,7 @@ export class Client {
 
   /**
    * GET /v1/agents/{id}/detection-signal — most-recent detection-harness
-   * verdict for this identity's fingerprint shape. Returns `{ signal: null }`
+   * verdict for this profile's fingerprint shape. Returns `{ signal: null }`
    * when no recent harness data is available; otherwise carries
    * sites_tested + sites_passed + per-site verdicts. The empirical
    * proof behind the trust score number.
@@ -3325,6 +3401,94 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     return this.request("GET", "/v1/team/members");
   }
 
+  // ── Saved profiles (/v1/profiles) ──────────────────────────────────────
+  // A saved profile keeps its cookies, logins and fingerprint between
+  // browsers. The older methods call the same thing an agent or an identity
+  // (createAgent with persona, listIdentities, openSession); they still work.
+
+  /**
+   * POST /v1/profiles: create a saved profile and open its first browser.
+   * Charges 10 credits ($1.00) now and 10 more every 30 days. `name` and
+   * `notes` can be changed later with updateProfile().
+   */
+  async createProfile(opts: CreateProfileOptions = {}): Promise<Profile> {
+    const { idempotencyKey, ...rest } = opts;
+    const map: Record<string, string> = {
+      osType: "os_type", ja3Profile: "ja3_profile", screenResolution: "screen_resolution",
+      webrtcMode: "webrtc_mode", geolocationMode: "geolocation_mode", geolocationData: "geolocation_data",
+      mediaDevicesMode: "media_devices_mode", portScanProtection: "port_scan_protection",
+      proxyId: "proxy_id", idleTimeout: "idle_timeout",
+    };
+    const body: Record<string, any> = {};
+    for (const [k, v] of Object.entries(rest)) if (v != null) body[map[k] ?? k] = v;
+    return this.request("POST", "/v1/profiles", {
+      body, extraHeaders: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+    });
+  }
+
+  /** GET /v1/profiles: the workspace's saved profiles, newest first. Deleted ones only with `includeDeleted`. */
+  async listProfiles(opts: { includeDeleted?: boolean; limit?: number; status?: string } = {}): Promise<Profile[]> {
+    const r = await this.request<{ agents?: Profile[] }>("GET", "/v1/profiles", {
+      query: { limit: opts.limit, include_deleted: opts.includeDeleted ? "true" : undefined, status: opts.status },
+    });
+    return r.agents || [];
+  }
+
+  /** GET /v1/profiles/{id}. A temporary browser's id is a NotFoundError. */
+  async getProfile(profileId: string): Promise<Profile> {
+    return this.request("GET", `/v1/profiles/${encodeURIComponent(profileId)}`);
+  }
+
+  /** PATCH /v1/profiles/{id}: set `name`, `notes` or both; a field left out stays, an empty string clears it. Free. */
+  async updateProfile(profileId: string, opts: { name?: string; notes?: string }): Promise<Profile> {
+    const body: Record<string, string> = {};
+    if (opts.name !== undefined) body.name = opts.name;
+    if (opts.notes !== undefined) body.notes = opts.notes;
+    return this.request("PATCH", `/v1/profiles/${encodeURIComponent(profileId)}`, { body });
+  }
+
+  /** DELETE /v1/profiles/{id}: deletes the profile for good, with its cookies and logins. To stop only the browser, use closeProfile(). */
+  async deleteProfile(profileId: string): Promise<void> {
+    await this.request("DELETE", `/v1/profiles/${encodeURIComponent(profileId)}`);
+  }
+
+  /** POST /v1/profiles/{id}/sessions: open a browser on the profile, with its cookies. Charged per started hour. */
+  async openProfile(profileId: string, opts: OpenProfileOptions = {}): Promise<Profile> {
+    const body: Record<string, any> = {};
+    if (opts.startUrl != null) body.initial_url = opts.startUrl;
+    if (opts.country != null) body.country = opts.country;
+    if (opts.ttl != null) body.ttl = opts.ttl;
+    if (opts.untilStopped) body.until_stopped = true;
+    if (opts.idleTimeout != null) body.idle_timeout = opts.idleTimeout;
+    return this.request("POST", `/v1/profiles/${encodeURIComponent(profileId)}/sessions`, {
+      body, extraHeaders: opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : undefined,
+    });
+  }
+
+  /** DELETE /v1/profiles/{id}/sessions: stop the open browser and save its cookies; the profile stays. Nothing open is not an error. */
+  async closeProfile(profileId: string): Promise<ProfileClosed> {
+    return this.request("DELETE", `/v1/profiles/${encodeURIComponent(profileId)}/sessions`);
+  }
+
+  /** GET /v1/profiles/{id}/sessions: the profile's browser sessions (history), newest first. */
+  async profileRuns(profileId: string, opts: { limit?: number } = {}): Promise<{ sessions: ProfileRun[]; total: number }> {
+    const r = await this.request<{ sessions?: ProfileRun[]; total?: number }>(
+      "GET", `/v1/profiles/${encodeURIComponent(profileId)}/sessions`, { query: { limit: opts.limit } });
+    return { sessions: r.sessions ?? [], total: r.total ?? (r.sessions ?? []).length };
+  }
+
+  /** POST /v1/profiles/{id}/live: a single-use Phantom Live link to the profile's open browser. Open one first (openProfile) or it is a 409 NO_OPEN_SESSION. */
+  async profileLive(profileId: string, opts: LiveLinkOptions = {}): Promise<LiveLink> {
+    const body: Record<string, unknown> = {};
+    if (opts.scope != null) body.scope = opts.scope;
+    if (opts.ttlSeconds != null) body.ttl_seconds = opts.ttlSeconds;
+    return this.request<LiveLink>("POST", `/v1/profiles/${encodeURIComponent(profileId)}/live`, { body });
+  }
+
+  /**
+   * GET /v1/agents: every browser, saved profiles and recent temporary
+   * ones. An older name: listProfiles() lists only the saved profiles.
+   */
   async listIdentities(): Promise<Array<Record<string, any>>> {
     const r = await this.request<{ agents?: any[] }>("GET", "/v1/agents");
     return r.agents || [];

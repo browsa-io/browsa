@@ -2,6 +2,21 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.10.0 (npm `browsa` and PyPI `browsa`), 0.11.0 (`@browsa/mcp`), 2026-12-02
+
+No breaking change. Every existing method, tool, command and name works as before. `create-browsa-app` is unchanged.
+
+### Added
+
+- npm `browsa`: saved profiles (`/v1/profiles`). `createProfile`, `listProfiles({ includeDeleted })`, `getProfile`, `updateProfile({ name, notes })`, `deleteProfile`, `openProfile(id, { startUrl })` (sent as `initial_url`), `closeProfile`, `profileRuns` and `profileLive`. New types `BrowserKind` (`"profile"` or `"temporary"`), `OpenSession`, `ProfileFields`, `Profile`, `ProfileRun`, `ProfileClosed`, `CreateProfileOptions` and `OpenProfileOptions`. CLI: `browsa profiles list|create|get|open|close|rename|notes|delete|runs|live`.
+- PyPI `browsa`: the same on `Client` and `AsyncClient`, snake_case: `create_profile`, `list_profiles(include_deleted=...)`, `get_profile`, `update_profile`, `delete_profile`, `open_profile(start_url=...)`, `close_profile`, `profile_runs`, `profile_live`. Typed dicts `OpenSession`, `ProfileFields` and `ProfileRun`.
+- `@browsa/mcp`: the optional group `profiles` with `list_profiles`, `create_profile`, `open_profile`, `close_profile`, `update_profile`, `delete_profile` and `profile_runs`. They are not in the default ten tools, so the default tool list costs what it did. `BROWSA_MCP_TOOLS=all` now lists 44 tools.
+
+### Changed
+
+- The older names are documented as older names for the same thing and keep working: `listIdentities` / `list_identities` (the SDKs; they also return temporary browsers), the `list_identities` tool and `browsa identities`, `createAgent({ persona })` and `openSession`.
+- READMEs: a "Saved profiles" section in each package; the MCP README's token table is refreshed.
+
 ## 0.9.1 (npm `browsa` and PyPI `browsa`), 0.10.1 (`@browsa/mcp`), 0.1.1 (`create-browsa-app`), 2026-12-02
 
 No breaking change. Every new field is optional and unset when the API does not send it.

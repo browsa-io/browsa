@@ -136,7 +136,7 @@ Ten tools are on by default. Their definitions are about 1.86k tokens in total. 
 
 | Tool | What it does |
 |---|---|
-| `open` | Opens a cloud browser and goes to `url`. Returns the browser id, a live view link and the first view. Options: `country`, `profile` (a saved identity), `proxy`, `ttl` (default 10m). |
+| `open` | Opens a cloud browser and goes to `url`. Returns the browser id, a live view link and the first view. Options: `country`, `profile` (a saved profile), `proxy`, `ttl` (default 10m). |
 | `observe` | The page as text, one line per element: `[id] role "name" state`. Default budget 1500 tokens, up to 6000. `scope: page` for the whole page, `expand` for one container in full, `find` (text or `/regex/`) for only the matching lines. |
 | `act` | One action with real input: click, type, press, select, check, uncheck, hover, scroll, navigate, back, forward, reload, wait, upload, dialog, press_and_hold, solve_captcha. Answers with what changed (at most 400 tokens) or a fresh view. |
 | `read` | The full content of one container, with no model: `as: text`, `table` (TSV) or `links`. |
@@ -214,6 +214,7 @@ Everything else from 0.5 is in groups you turn on with `BROWSA_MCP_TOOLS` (comma
 | `cdp` | `start_browser`, `stop_browser` (a CDP address, to drive the browser from your own code) |
 | `captcha_page` | `detect_captcha`, `solve_captcha_on_page`, `captcha_allowance`: captcha solving for a browser of your own, [below](#captchas-in-your-own-browser) |
 | `captcha` | `solve_captcha_task` (Browsa's captcha API, for pages outside a Browsa browser; the answer says what the solve cost), `list_captcha_types` (every type with its parameters, price and measured pass rate), `report_captcha_result` (tell Browsa whether the site took a solution; an incorrect report refunds that solve once, within limits: within 15 minutes of the solve, and a capped share of the workspace's solves of the last 24 hours. The answer's `refunded` says whether it did) |
+| `profiles` | `list_profiles`, `create_profile`, `open_profile`, `close_profile`, `update_profile`, `delete_profile`, `profile_runs`: [saved profiles](#saved-profiles) |
 | `admin` | `credits`, `list_browsers`, `list_identities`, `proxy_network`, `list_llm_keys`, `list_models` |
 | `all` | every group |
 
@@ -223,32 +224,49 @@ Everything else from 0.5 is in groups you turn on with `BROWSA_MCP_TOOLS` (comma
 
 A tool name works too (`BROWSA_MCP_TOOLS=run_task,credits`). A leading `-` takes a group or a tool off again, and `-core` takes the ten core tools off: `captcha_page,-core` lists three tools, `captcha,captcha_page,-core,-report_captcha_result` five. Calling a tool whose group is off answers with the setting that turns it on.
 
+### Saved profiles
+
+A saved profile is a browser that keeps its cookies, logins and fingerprint between sessions: log in once, and every later browser on it starts logged in. The seven tools are in the `profiles` group, so they are not in the default ten (`BROWSA_MCP_TOOLS=profiles`).
+
+| Tool | Does |
+|---|---|
+| `list_profiles` | Saved profiles: `profile_id`, `name`, `notes`, `status`, `open_session` |
+| `create_profile` | Create one (`name`, `notes`, `country`, `os_type`, `captcha`, `proxy`) and open its first browser; charged on creation and every 30 days |
+| `open_profile` | Open a browser on it (`start_url`, `ttl`, `idle_timeout`, `country`); returns `cdp_http`, `cdp_url`, `live_url` |
+| `close_profile` | Stop its open browser and save the cookies; the profile stays |
+| `update_profile` | Set `name`, `notes` or both; `""` clears |
+| `delete_profile` | Delete it for good, with its cookies |
+| `profile_runs` | Its browser sessions, newest first, with `cost_usd` |
+
+`list_identities` (admin group) is the older name for `list_profiles` and keeps working. Pass a profile's id to `run_task` or `start_browser` as `profile_id` to run on it.
+
 ### What the tool list costs
 
 The tool definitions a client loads before the first message, per setting. Tokens are an estimate, characters of the JSON definitions divided by 4 (no tokenizer; real counts differ by model). `npm run tokens` prints this table from the built server.
 
 | Tools listed | `BROWSA_MCP_TOOLS` | Tools | Tokens (chars / 4) |
 |---|---|---|---|
-| default | (unset) | 10 | 1,863 |
+| default | (unset) | 10 | 1,903 |
 | the captcha tools for your own browser | `captcha_page,-core` | 3 | 603 |
 | the captcha API tools | `captcha,-core` | 3 | 765 |
-| `tasks` | `tasks,-core` | 5 | 1,410 |
+| `tasks` | `tasks,-core` | 5 | 1,598 |
 | `robots` | `robots,-core` | 3 | 496 |
 | `schedules` | `schedules,-core` | 2 | 505 |
 | `webhooks` | `webhooks,-core` | 3 | 281 |
-| `cdp` | `cdp,-core` | 2 | 691 |
-| `admin` | `admin,-core` | 6 | 575 |
-| everything | `all` | 37 | 7,396 |
+| `cdp` | `cdp,-core` | 2 | 795 |
+| `profiles` | `profiles,-core` | 7 | 1,272 |
+| `admin` | `admin,-core` | 6 | 640 |
+| everything | `all` | 44 | 8,852 |
 
-A group adds its row to the default's 1,863. Prompts are fetched only when picked and add nothing. The annotations are about 200 of the default's tokens (0.8.0 listed the same nine tools in 1,244).
+A group adds its row to the default's 1,903. Prompts are fetched only when picked and add nothing. The annotations are about 200 of the default's tokens (0.8.0 listed the same nine tools in 1,244).
 
 ### Annotations
 
 | Hint | Tools |
 |---|---|
-| Read-only (`readOnlyHint: true`): changes nothing, spends nothing | `observe`, `read`, `screenshot`, `secrets`, `get_job`, `list_job_files`, `list_robots`, `get_robot_run`, `list_schedules`, `list_webhooks`, `list_captcha_types`, `detect_captcha`, `captcha_allowance`, `credits`, `list_browsers`, `list_identities`, `proxy_network`, `list_llm_keys`, `list_models` |
-| Can change something for good (`destructiveHint: true`) | `act`, `flow`, `run_task`, `run_robot` (the page decides what a click does), `close`, `stop_browser`, `cancel_job`, `delete_webhook` |
-| Writes, not destructive | `open`, `handoff`, `respond_to_job`, `create_schedule`, `create_webhook`, `start_browser`, `solve_captcha_task`, `solve_captcha_on_page`, `report_captcha_result` |
+| Read-only (`readOnlyHint: true`): changes nothing, spends nothing | `observe`, `read`, `screenshot`, `secrets`, `get_job`, `list_job_files`, `list_robots`, `get_robot_run`, `list_schedules`, `list_webhooks`, `list_captcha_types`, `detect_captcha`, `captcha_allowance`, `credits`, `list_browsers`, `list_identities`, `list_profiles`, `profile_runs`, `proxy_network`, `list_llm_keys`, `list_models` |
+| Can change something for good (`destructiveHint: true`) | `act`, `flow`, `run_task`, `run_robot` (the page decides what a click does), `close`, `stop_browser`, `close_profile`, `delete_profile`, `cancel_job`, `delete_webhook` |
+| Writes, not destructive | `open`, `handoff`, `respond_to_job`, `create_schedule`, `create_webhook`, `start_browser`, `create_profile`, `open_profile`, `update_profile`, `solve_captcha_task`, `solve_captcha_on_page`, `report_captcha_result` |
 
 `detect_captcha` and `captcha_allowance` also say `openWorldHint: false`: they run inside the server process and make no request.
 
@@ -340,7 +358,7 @@ Nothing to change. The default tool list is the same nine tools, and every exist
 - **To keep every 0.5 tool**, set `BROWSA_MCP_TOOLS=all`. Nothing else changes for them: same names, same arguments, same JSON answers.
 - `start_browser` and `stop_browser` move to the `cdp` group. Use `open` and `close` instead: `open` also navigates and returns the first view.
 - `observe` and `act` keep their names and arguments; `browser_id` is now optional. Their answers are plain text and the first line of `act` is the status, as above. `observe`'s default budget is 1500 tokens (it was 2000); pass `budget` for more.
-- `run_task` and the other task tools are in the `tasks` group; robots in `robots`; credits, models, keys and identities in `admin`.
+- `run_task` and the other task tools are in the `tasks` group; robots in `robots`; credits, models, keys and profiles in `admin`.
 - The task tools still read `BROWSA_LLM`, `BROWSA_LLM_KEY_ID` and `BROWSA_LLM_API_KEY`.
 
 ## Env

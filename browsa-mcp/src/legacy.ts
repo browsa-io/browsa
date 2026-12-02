@@ -95,8 +95,8 @@ export const legacyTools = [
         profile_id: {
           type: "string",
           description:
-            "Id of a persistent identity (agt_..., from list_identities). If set, reuses that browser " +
-            "identity (cookies, history, fingerprint stay sticky). Omit for a fresh burner.",
+            "Id of a saved profile (agt_..., from list_identities). If set, reuses that browser " +
+            "profile (cookies, history, fingerprint stay sticky). Omit for a fresh burner.",
         },
         secret_ids: {
           type: "array",
@@ -196,7 +196,7 @@ export const legacyTools = [
         profile_id: {
           type: "string",
           description:
-            "Reuse a saved identity (see list_identities) so the browser starts with its cookies and logins.",
+            "Reuse a saved profile (see list_identities) so the browser starts with its cookies and logins.",
         },
         proxy: {
           type: "object",
@@ -243,7 +243,7 @@ export const legacyTools = [
   },
   {
     name: "list_browsers",
-    description: "List this workspace's browsers (burners and saved identities) with their status.",
+    description: "List this workspace's browsers (burners and saved profiles) with their status.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -287,7 +287,7 @@ export const legacyTools = [
   {
     name: "list_identities",
     description:
-      "List persistent browser identities (long-lived cookies/history/fingerprint, billed monthly). Use one in " +
+      "Older name of list_profiles (group profiles): list saved browser profiles (long-lived cookies/history/fingerprint, billed monthly). Use one in " +
       "run_task via profile_id (or open via profile) to reuse a warmed-up session: it matters on sites that check " +
       "cookie age, session continuity or behavioral history.",
     inputSchema: { type: "object", properties: {} },
@@ -935,7 +935,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
         return ok({ deleted: args.webhook_id });
       case "list_identities":
         // GET /v1/agents also lists recent burners (running, destroyed or
-        // failed); only persistent identities can be passed as profile_id.
+        // failed); only saved profiles can be passed as profile_id.
         return ok((await client.listIdentities()).filter((a) => a.mode === "persistent"));
       case "create_schedule": {
         choice = chooseLlm(args);

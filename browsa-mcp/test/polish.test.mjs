@@ -71,7 +71,7 @@ describe("what the server says about itself", () => {
     const mcp = await startMcp(null, { BROWSA_MCP_TOOLS: "all" }).init();
     try {
       const { result } = await mcp.rpc("tools/list", {});
-      assert.equal(result.tools.length, 37);
+      assert.equal(result.tools.length, 44);
       for (const t of result.tools) {
         const a = t.annotations;
         assert.ok(a, `${t.name} has annotations`);
@@ -84,11 +84,11 @@ describe("what the server says about itself", () => {
       const names = (f) => result.tools.filter((t) => f(t.annotations)).map((t) => t.name).sort();
       assert.deepEqual(names((a) => a.readOnlyHint), [
         "captcha_allowance", "credits", "detect_captcha", "get_job", "get_robot_run", "list_browsers", "list_captcha_types",
-        "list_identities", "list_job_files", "list_llm_keys", "list_models", "list_robots", "list_schedules", "list_webhooks",
-        "observe", "proxy_network", "read", "screenshot", "secrets",
+        "list_identities", "list_job_files", "list_llm_keys", "list_models", "list_profiles", "list_robots", "list_schedules", "list_webhooks",
+        "observe", "profile_runs", "proxy_network", "read", "screenshot", "secrets",
       ]);
       assert.deepEqual(names((a) => a.destructiveHint), [
-        "act", "cancel_job", "close", "delete_webhook", "flow", "run_robot", "run_task", "stop_browser",
+        "act", "cancel_job", "close", "close_profile", "delete_profile", "delete_webhook", "flow", "run_robot", "run_task", "stop_browser",
       ]);
       assert.equal(by.detect_captcha.openWorldHint, false);   // runs in this process
       assert.equal(by.close.idempotentHint, true);

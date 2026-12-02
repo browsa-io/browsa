@@ -360,8 +360,8 @@ class SessionBrowser:
     """The session's browser right now.
 
     status is "starting", "live" or "closed"; mode is "burner" or
-    "persistent" (an identity), None until known. credits is what the
-    browser cost: 5 for a burner, 1 per identity session.
+    "persistent" (a saved profile), None until known. credits is what the
+    browser cost: 5 for a burner, 1 per saved-profile session.
     """
     status: str
     mode: Optional[str] = None
@@ -634,6 +634,38 @@ class BrowserUsageFields(TypedDict, total=False):
     net_charged_usd: str
     credits_refunded_usd: str
     captcha: list
+
+
+class OpenSession(TypedDict):
+    """``open_session`` on a saved profile: the browser session open now
+    (None when none is)."""
+    id: str
+    started_at: str
+    expires_at: str
+
+
+class ProfileFields(TypedDict, total=False):
+    """Fields a browser dict carries about saved profiles. ``kind`` is
+    "profile" (a saved profile) or "temporary" (every other browser); the
+    rest are on saved profiles only: ``name`` (empty when none), ``notes``
+    (free text) and ``open_session`` (OpenSession or None)."""
+    kind: str
+    name: str
+    notes: str
+    open_session: Optional[OpenSession]
+
+
+class ProfileRun(TypedDict):
+    """One browser session of a saved profile (``profile_runs()["sessions"]``).
+    ``closed_at`` is None while it is open; ``seconds`` runs up to now then.
+    ``cost_usd`` is the final charge, 3 decimals (proxy data is billed apart);
+    ``status`` is "running", "closed" or "failed"."""
+    id: str
+    started_at: str
+    closed_at: Optional[str]
+    seconds: int
+    cost_usd: str
+    status: str
 
 
 class PriceAmount(TypedDict):

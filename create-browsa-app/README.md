@@ -24,7 +24,7 @@ terminal shows a numbered list and a script uses `fetch-markdown`.
 | `human-in-the-loop` | Hand the browser to a person with a live link |
 | `parallel-browsers` | Several browsers at once |
 | `captcha` | A task on a page with a captcha |
-| `persistent-login` | Keep a saved login across runs, ending sessions without deleting the identity |
+| `persistent-login` | Keep a saved login across runs, ending sessions without deleting the profile |
 | `replay` | Run a task once, then replay it |
 
 Each template is one `index.mjs` and a short README. The command refuses to

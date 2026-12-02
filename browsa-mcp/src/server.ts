@@ -37,6 +37,7 @@ import {
 } from "./config.js";
 import { callCore, coreTools } from "./core.js";
 import { callLegacy, legacyTools } from "./legacy.js";
+import { callProfiles, PROFILE_TOOLS, profileTools } from "./profiles.js";
 import { getPrompt, listPrompts } from "./prompts.js";
 import { redactUrls } from "./redact.js";
 
@@ -60,6 +61,7 @@ const tools = [
   ...coreTools.filter((t) => extras.core.has(t.name)),
   ...captchaPageTools.filter((t) => extras.tools.has(t.name)),
   ...legacyTools.filter((t) => extras.tools.has(t.name)),
+  ...profileTools.filter((t) => extras.tools.has(t.name)),
 ].map((t) => annotate(t));
 const listed = new Set<string>(tools.map((t) => t.name));
 setReportToolListed(listed.has("report_captcha_result"));
@@ -105,6 +107,11 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
     if (r.image) content.push({ type: "image", data: r.image.data, mimeType: r.image.mime });
     content.push({ type: "text", text: clean(r.text) });
     return { ...(r.isError ? { isError: true } : {}), content };
+  }
+  if (PROFILE_TOOLS.includes(name)) {
+    const r: any = await callProfiles(name, args);
+    for (const c of r.content ?? []) if (c.type === "text") c.text = clean(c.text);
+    return r;
   }
   const r: any = await callLegacy(name, args);
   for (const c of r.content ?? []) if (c.type === "text") c.text = clean(c.text);

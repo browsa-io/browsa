@@ -41,6 +41,38 @@ That runs Phantom, our own browser, in a temporary cloud browser, driven by Brow
 
 `liveUrl` is a Phantom Live link to watch the browser. It exists only while the task runs (so read it in `onProgress` or from `createTask`), and each link opens once.
 
+## Saved profiles
+
+A saved profile is a browser that keeps its cookies, logins and fingerprint between sessions. Log in once, and every later browser on it starts logged in. Creating one costs $1.00 (10 credits) and the same again every 30 days; each browser you open on it is billed per started hour.
+
+```ts
+const p = await c.createProfile({ name: "shopper", notes: "uses the work card" });   // opens its first browser
+console.log(p.id, p.kind, p.name, p.open_session);   // agt_...  profile  shopper  { id, started_at, expires_at }
+
+await c.closeProfile(p.id);                          // saves the cookies; the profile stays
+const b = await c.openProfile(p.id, { startUrl: "https://example.com/account" });   // a new browser, already logged in
+const link = await c.profileLive(p.id, { scope: "view" });                          // Phantom Live link to watch it
+
+await c.updateProfile(p.id, { name: "shopper (EU)" });      // name and/or notes; "" clears
+const { sessions, total } = await c.profileRuns(p.id);      // its browser sessions, newest first
+const all = await c.listProfiles({ includeDeleted: false });
+await c.deleteProfile(p.id);                                // for good, with its cookies
+```
+
+Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes` and `open_session` (null when none is open). `listIdentities()`, `createAgent({ persona })` and `openSession()` are older names for the same thing and keep working. The CLI has `browsa profiles list|create|get|open|close|rename|notes|delete|runs|live`; `browsa identities` stays.
+
+| Method | Endpoint |
+|---|---|
+| `createProfile({ name?, notes?, ...createAgent options })` | `POST /v1/profiles` |
+| `listProfiles({ includeDeleted?, limit?, status? })` | `GET /v1/profiles` |
+| `getProfile(id)` | `GET /v1/profiles/{id}` |
+| `updateProfile(id, { name?, notes? })` | `PATCH /v1/profiles/{id}` |
+| `deleteProfile(id)` | `DELETE /v1/profiles/{id}` |
+| `openProfile(id, { startUrl?, country?, ttl?, untilStopped?, idleTimeout? })` | `POST /v1/profiles/{id}/sessions` |
+| `closeProfile(id)` | `DELETE /v1/profiles/{id}/sessions` |
+| `profileRuns(id, { limit? })` | `GET /v1/profiles/{id}/sessions` |
+| `profileLive(id, { scope?, ttlSeconds? })` | `POST /v1/profiles/{id}/live` |
+
 ## Saved LLM keys
 
 Save your LLM provider key once in the workspace (dashboard: <https://app.browsa.io/dashboard/llm-keys>, or the API) and tasks use it without the secret in your code:

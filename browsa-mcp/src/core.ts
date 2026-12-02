@@ -28,7 +28,7 @@ export const coreTools = [
         url: { type: "string" },
         where: { type: "string", enum: ["cloud"] },
         country: { type: "string", description: "Exit country, e.g. us. Needs a proxy." },
-        profile: { type: "string", description: "Saved identity id: keeps its cookies and logins." },
+        profile: { type: "string", description: "Saved profile id: keeps its cookies and logins." },
         proxy: { type: "object", description: "{network: datacenter|residential, country?} or your own {server, username?, password?}." },
         ttl: { type: "string", description: "e.g. 10m (default), 1h, 8h (up to 24h), or until_stopped (runs until close, 30 min idle, or out of credits). Over 1h needs purchased credits." },
         idle_timeout: { type: "string", description: "Stop after this long with nothing connected, e.g. 10m; off = never." },
