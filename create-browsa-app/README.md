@@ -9,7 +9,7 @@ cp .env.example .env   # put your BROWSA_API_KEY in .env
 npm start
 ```
 
-Get a key at https://app.browsa.io/dashboard/keys. New accounts get free credits.
+Get a key at https://app.browsa.io/dashboard/keys. New accounts get $3 of free credits after email verification, no card. A captcha Browsa solves is charged per solve; pass `captcha: "off"` when you create a browser to turn that off.
 
 `npx create-browsa-app --list` prints the templates. With no `--template`, a
 terminal shows a numbered list and a script uses `fetch-markdown`.

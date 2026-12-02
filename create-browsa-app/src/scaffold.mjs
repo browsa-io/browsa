@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 export const TEMPLATES_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "templates");
 export const DEFAULT_TEMPLATE = "fetch-markdown";
-export const SDK_RANGE = "^0.8.0";
+export const SDK_RANGE = "^0.9.1";
 
 export function listTemplates(dir = TEMPLATES_DIR) {
   return readdirSync(dir, { withFileTypes: true })

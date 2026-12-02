@@ -210,6 +210,12 @@ class Job:
     saved_secrets: "list[SavedSecret]" = field(default_factory=list)
     # Why a login the run created was not saved, or None.
     secrets_not_saved: Optional[SecretsNotSaved] = None
+    # Every captcha the run met, in order (at most 30): dicts with type, tried,
+    # verdict, seconds, charged_usd. Empty when it met none.
+    captcha: list = field(default_factory=list)
+    # One sentence, set when a captcha stayed unsolved: which one, whether it was
+    # tried and why it was not solved.
+    captcha_message: Optional[str] = None
     raw: dict = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -271,6 +277,9 @@ class Job:
             saved_secrets=[SavedSecret.from_response(s) for s in (result.get("saved_secrets") or [])
                            if isinstance(s, dict)] if isinstance(result.get("saved_secrets"), list) else [],
             secrets_not_saved=SecretsNotSaved.from_response(result.get("secrets_not_saved")),
+            captcha=[c for c in (result.get("captcha") or []) if isinstance(c, dict)]
+            if isinstance(result.get("captcha"), list) else [],
+            captcha_message=_opt_str(result.get("captcha_message")),
             raw=body,
         )
 
@@ -584,6 +593,49 @@ class HostedModel:
         )
 
 
+class CaptchaAttempt(TypedDict, total=False):
+    """One entry of the ``captcha`` list on a browser (``get_agent``) or on a
+    task result (``Job.captcha``).
+
+    ``type``: turnstile, recaptcha_v2, recaptcha_v3, hcaptcha, image_text,
+    funcaptcha, press_and_hold, slider, ... ``tried``: whether Browsa tried to
+    solve it. ``verdict``: "solved", or why not (no_token, timeout,
+    not_cleared, kind_off, not_supported, not_entitled, no_credits,
+    captcha_limit, cap_reached, handoff, ...). ``charged_usd``: what it was
+    charged, 3 decimals ("0.000" when nothing). ``at``: browser lists only.
+    """
+    type: str
+    tried: bool
+    verdict: str
+    seconds: float
+    charged_usd: str
+    at: str
+
+
+class BrowserExit(TypedDict):
+    """``exit`` on a browser (``get_agent`` / ``create_agent``): where it
+    really leaves from. ``source``: "datacenter" (no proxy), "proxy_network"
+    (Browsa's built-in network) or "own_proxy" (your proxy). ``country``:
+    upper-case ISO code, None for your own proxy."""
+    source: str
+    country: Optional[str]
+
+
+class BrowserUsageFields(TypedDict, total=False):
+    """Fields added to the browser dict on 2026-12-02. ``create_agent`` and
+    ``get_agent`` return a plain dict; these keys are there when the API sends
+    them and absent otherwise: ``exit`` (BrowserExit or None),
+    ``proxy_credits_usd`` (data charge, 3 decimals), ``net_charged_usd``
+    (``credits_charged_usd`` less ``credits_refunded_usd``),
+    ``credits_refunded_usd`` and ``captcha`` (a list of CaptchaAttempt, oldest
+    first, latest 30)."""
+    exit: Optional[BrowserExit]
+    proxy_credits_usd: str
+    net_charged_usd: str
+    credits_refunded_usd: str
+    captcha: list
+
+
 class PriceAmount(TypedDict):
     """One price of price list v3: mills (1 mill = $0.001, 100 mills = 1
     credit) and the same in US dollars as a string with 3 decimals."""
@@ -834,6 +886,8 @@ class RecipeRun:
     # price when it succeeded, 0 when it failed or was cancelled).
     price_credits: int = 0
     credits: int = 0
+    # The same charge in US dollars, 3 decimals (exact). None when the API does not send it.
+    credits_usd: Optional[str] = None
     created_at: Optional[str] = None
     finished_at: Optional[str] = None
     raw: dict = field(default_factory=dict, repr=False)
@@ -864,6 +918,7 @@ class RecipeRun:
             duration_ms=int(dm) if isinstance(dm, (int, float)) else None,
             price_credits=int(body.get("price_credits") or 0),
             credits=int(body.get("credits") or 0),
+            credits_usd=_opt_str(body.get("credits_usd")),
             created_at=body.get("created_at"),
             finished_at=body.get("finished_at"),
             raw=body,
@@ -949,6 +1004,8 @@ class RobotRunRow:
     error_code: Optional[str] = None
     error_message: Optional[str] = None
     credits: int = 0
+    # The same charge in US dollars, 3 decimals (exact). None when the API does not send it.
+    credits_usd: Optional[str] = None
     recipe_run_id: Optional[str] = None
     duration_ms: Optional[int] = None
     alerts: list = field(default_factory=list)
@@ -964,6 +1021,7 @@ class RobotRunRow:
             error_code=body.get("error_code"),
             error_message=body.get("error_message"),
             credits=int(body.get("credits") or 0),
+            credits_usd=_opt_str(body.get("credits_usd")),
             recipe_run_id=_opt_str(body.get("recipe_run_id")),
             duration_ms=_opt_int(body.get("duration_ms")),
             alerts=[RobotAlert.from_response(a) for a in body.get("alerts") or []],
@@ -991,6 +1049,8 @@ class RobotRun:
     rows_failed: int = 0
     rows_pending: int = 0
     credits: int = 0
+    # The same charge in US dollars, 3 decimals (exact). None when the API does not send it.
+    credits_usd: Optional[str] = None
     site: Optional[str] = None
     stop_reason: Optional[str] = None
     created_at: Optional[str] = None
@@ -1016,6 +1076,7 @@ class RobotRun:
             rows_failed=int(body.get("rows_failed") or 0),
             rows_pending=int(body.get("rows_pending") or 0),
             credits=int(body.get("credits") or 0),
+            credits_usd=_opt_str(body.get("credits_usd")),
             site=_opt_str(body.get("site")),
             stop_reason=_opt_str(body.get("stop_reason")),
             created_at=body.get("created_at"),

@@ -192,6 +192,7 @@ export const legacyTools = [
         idle_timeout: { type: "string", description: "Stop after this long with nothing connected, e.g. \"10m\"; \"off\" = never." },
         country: { type: "string", description: "ISO-2 country, e.g. \"us\". Takes effect only with a proxy." },
         os_type: { type: "string", description: "Operating system the browser presents, e.g. \"macos\", \"windows\"." },
+        captcha: { type: "string", enum: ["auto", "off"], description: "\"auto\" (default): Browsa solves a captcha widget in this browser by itself while you drive it, charged per solve. \"off\": it never touches the browser." },
         profile_id: {
           type: "string",
           description:
@@ -591,7 +592,26 @@ async function proxyNetwork() {
 // built-in network.
 function proxyUsage(raw: any): Record<string, unknown> {
   if (!raw || typeof raw.proxy_network !== "string" || !raw.proxy_network) return {};
-  return { proxy_network: raw.proxy_network, proxy_bytes: raw.proxy_bytes ?? 0, proxy_credits: raw.proxy_credits ?? 0 };
+  return {
+    proxy_network: raw.proxy_network, proxy_bytes: raw.proxy_bytes ?? 0, proxy_credits: raw.proxy_credits ?? 0,
+    ...(typeof raw.proxy_credits_usd === "string" ? { proxy_credits_usd: raw.proxy_credits_usd } : {}),
+  };
+}
+
+// The exact settled amounts, the real exit and the captchas of a job or a
+// browser, each only when the API sends it. A job keeps its captcha list in
+// result; a browser has it at the top.
+function settledFields(raw: any): Record<string, unknown> {
+  if (!raw || typeof raw !== "object") return {};
+  const r = raw.result && typeof raw.result === "object" ? raw.result : {};
+  const captcha = Array.isArray(raw.captcha) ? raw.captcha : Array.isArray(r.captcha) ? r.captcha : undefined;
+  return {
+    ...(raw.exit && typeof raw.exit === "object" ? { exit: raw.exit } : {}),
+    ...(typeof raw.credits_refunded_usd === "string" ? { credits_refunded_usd: raw.credits_refunded_usd } : {}),
+    ...(typeof raw.net_charged_usd === "string" ? { net_charged_usd: raw.net_charged_usd } : {}),
+    ...(captcha && captcha.length ? { captcha } : {}),
+    ...(typeof r.captcha_message === "string" ? { captcha_message: r.captcha_message } : {}),
+  };
 }
 
 // GET /v1/models as the API sends it: models and credit numbers are server
@@ -835,6 +855,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           credits_charged: job.creditsCharged,
           ...(typeof job.raw?.credits_charged_usd === "string" ? { credits_charged_usd: job.raw.credits_charged_usd } : {}),
           ...proxyUsage(job.raw),
+          ...settledFields(job.raw),
           llm_key_masked: job.raw?.llm_key_masked,
           llm_key_source: job.raw?.llm_key_source,
           ...llmResultFields(job),
@@ -860,6 +881,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           error: job.errorMessage,
           error_code: job.errorCode,
           ...proxyUsage(job.raw),
+          ...settledFields(job.raw),
         });
       }
       case "cancel_job": {
@@ -878,6 +900,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           osType: args.os_type,
           agent_id: args.profile_id,
           proxy: args.proxy,
+          captcha: args.captcha,
         });
         return ok({
           browser_id: a.id,
@@ -891,6 +914,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           credits_charged: a.cost_credits,
           ...(typeof a.cost_usd === "string" ? { cost_usd: a.cost_usd } : {}),
           ...proxyUsage(a),
+          ...settledFields(a),
           egress: args.proxy?.network ? `Browsa ${args.proxy.network} proxy network` : args.proxy ? "your proxy" : "Browsa's data-center IP",
           note: "Call stop_browser with this browser_id when you are done.",
         });

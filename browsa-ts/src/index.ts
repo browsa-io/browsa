@@ -143,6 +143,10 @@ export interface Job {
   savedSecrets: SavedSecret[];
   /** Why a login the run created was not saved. Unset when nothing was refused. */
   secretsNotSaved?: SecretsNotSaved;
+  /** Every captcha the run met, in order (at most 30). Unset when it met none. */
+  captcha?: CaptchaAttempt[];
+  /** One sentence, present when a captcha stayed unsolved: which one, whether it was tried and why it was not solved. */
+  captchaMessage?: string;
   /** Untyped escape hatch for fields not yet promoted to typed surface. */
   raw: Record<string, unknown>;
 }
@@ -282,6 +286,47 @@ export interface Credits {
     [k: string]: unknown;
   };
   [k: string]: any;
+}
+
+/** One captcha a browser or task met (the `captcha` list on a browser or task result). */
+export interface CaptchaAttempt {
+  /** "turnstile", "recaptcha_v2", "recaptcha_v3", "hcaptcha", "image_text", "funcaptcha", "press_and_hold", "slider", ... */
+  type: string;
+  /** Whether Browsa tried to solve it. false: not tried, the reason is in `verdict`. */
+  tried: boolean;
+  /** "solved", or why not: "no_token", "timeout", "not_cleared", "kind_off", "not_supported", "not_entitled", "no_credits", "captcha_limit", "cap_reached", "handoff", ... */
+  verdict: string;
+  seconds?: number;
+  /** What this captcha was charged, US dollars, 3 decimals ("0.000" when nothing was). */
+  charged_usd?: string;
+  /** When it happened (browser lists only). */
+  at?: string;
+}
+
+/** Where a browser really leaves from (`exit` on a browser). */
+export interface BrowserExit {
+  /** "datacenter": no proxy. "proxy_network": Browsa's built-in network. "own_proxy": your proxy. */
+  source: "datacenter" | "proxy_network" | "own_proxy";
+  /** Upper-case ISO country of the exit; null for your own proxy. */
+  country: string | null;
+}
+
+/**
+ * Fields added to the browser object on 2026-12-02. All optional: each is
+ * unset when the API does not send it (an older browser, or the create
+ * response, which leaves out the settled amounts).
+ */
+export interface BrowserUsageFields {
+  /** Where the browser really leaves from. null for a browser created before 2026-12-02 that used no proxy network. */
+  exit?: BrowserExit | null;
+  /** The data charge of the built-in proxy network in US dollars, 3 decimals (exact). */
+  proxy_credits_usd?: string;
+  /** What the browser kept once settled: credits_charged_usd less credits_refunded_usd, 3 decimals (exact). */
+  net_charged_usd?: string;
+  /** Refunds (unused time, a failed start or task) in US dollars, 3 decimals (exact). */
+  credits_refunded_usd?: string;
+  /** The captchas met in this browser, oldest first (latest 30). Unset when none. */
+  captcha?: CaptchaAttempt[];
 }
 
 /** The exact dollar amount that comes with a charge or a reservation (price list v3). */
@@ -896,6 +941,8 @@ function snakeToJob(body: Record<string, any>): Job {
       ? body.secrets_used.filter((s: unknown) => s && typeof s === "object") : undefined,
     savedSecrets: savedSecretsFromResult(result),
     secretsNotSaved: secretsNotSavedFromResult(result),
+    captcha: Array.isArray(result?.captcha) ? result.captcha : undefined,
+    captchaMessage: typeof result?.captcha_message === "string" ? result.captcha_message : undefined,
     raw: body,
   };
 }
@@ -1285,6 +1332,8 @@ export interface RecipeRun {
   priceCredits: number;
   /** What the run charged: priceCredits when it succeeded, 0 when it failed or was cancelled. */
   credits: number;
+  /** The same charge in US dollars, 3 decimals (exact). Unset when the API does not send it. */
+  creditsUsd?: string;
   createdAt?: string;
   finishedAt: string | null;
   raw: Record<string, unknown>;
@@ -1374,6 +1423,7 @@ function snakeToRecipeRun(b: Record<string, any>): RecipeRun {
     durationMs: typeof b.duration_ms === "number" ? b.duration_ms : null,
     priceCredits: num(b.price_credits),
     credits: num(b.credits),
+    creditsUsd: typeof b.credits_usd === "string" ? b.credits_usd : undefined,
     createdAt: b.created_at,
     finishedAt: b.finished_at ?? null,
     raw: b,
@@ -1463,6 +1513,8 @@ export interface RobotRunRow {
   errorCode: string | null;
   errorMessage: string | null;
   credits: number;
+  /** The row's charge in US dollars, 3 decimals (exact). Unset when the API does not send it. */
+  creditsUsd?: string;
   recipeRunId: string | null;
   durationMs: number | null;
   alerts: RobotAlert[];
@@ -1481,6 +1533,8 @@ export interface RobotRun {
   rowsPending: number;
   /** What the run charged: the recipe's price per successful row. */
   credits: number;
+  /** The same charge in US dollars, 3 decimals (exact). Unset when the API does not send it. */
+  creditsUsd?: string;
   site: string | null;
   stopReason: string | null;
   createdAt?: string;
@@ -1647,6 +1701,7 @@ function snakeToRobotRun(b: Record<string, any>): RobotRun {
     rowsFailed: num(b.rows_failed),
     rowsPending: num(b.rows_pending),
     credits: num(b.credits),
+    creditsUsd: typeof b.credits_usd === "string" ? b.credits_usd : undefined,
     site: strOrNull(b.site),
     stopReason: strOrNull(b.stop_reason),
     createdAt: b.created_at,
@@ -1663,6 +1718,7 @@ function snakeToRobotRun(b: Record<string, any>): RobotRun {
       errorCode: r.error_code ?? null,
       errorMessage: r.error_message ?? null,
       credits: num(r.credits),
+      creditsUsd: typeof r.credits_usd === "string" ? r.credits_usd : undefined,
       recipeRunId: strOrNull(r.recipe_run_id),
       durationMs: typeof r.duration_ms === "number" ? r.duration_ms : null,
       alerts: Array.isArray(r.alerts) ? r.alerts.map(snakeToRobotAlert) : [],
@@ -2937,8 +2993,10 @@ export class Client {
     geolocationMode?: string; geolocationData?: string;
     mediaDevicesMode?: string; portScanProtection?: string;
     proxy?: Proxy; proxyId?: string;
+    /** "auto" (default): Browsa solves a captcha widget in this browser by itself while your code drives it, charged per solve. "off": it never touches the browser. */
+    captcha?: "auto" | "off";
     [k: string]: any;
-  } = {}): Promise<Record<string, any> & WithCostUsd> {
+  } = {}): Promise<Record<string, any> & WithCostUsd & BrowserUsageFields> {
     const body: Record<string, any> = {};
     const map: Record<string, string> = {
       ttl: "ttl", country: "country", persona: "persona",
@@ -2964,7 +3022,7 @@ export class Client {
     return this.request("POST", "/v1/agents", { body });
   }
 
-  async getAgent(agentId: string): Promise<Record<string, any> & WithCostUsd & { credits_charged_usd?: string }> {
+  async getAgent(agentId: string): Promise<Record<string, any> & WithCostUsd & BrowserUsageFields & { credits_charged_usd?: string }> {
     return this.request("GET", `/v1/agents/${encodeURIComponent(agentId)}`);
   }
 

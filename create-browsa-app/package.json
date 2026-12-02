@@ -1,6 +1,6 @@
 {
   "name": "create-browsa-app",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Scaffold a runnable Browsa project with one command: npx create-browsa-app",
   "type": "module",
   "bin": { "create-browsa-app": "bin/create-browsa-app.mjs" },

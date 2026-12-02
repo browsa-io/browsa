@@ -2,6 +2,20 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.9.1 (npm `browsa` and PyPI `browsa`), 0.10.1 (`@browsa/mcp`), 0.1.1 (`create-browsa-app`), 2026-12-02
+
+No breaking change. Every new field is optional and unset when the API does not send it.
+
+### Added
+
+- npm and PyPI `browsa`: the browser fields of 2026-12-02, typed. `exit` (`source`: `datacenter`, `proxy_network` or `own_proxy`, and `country`), `proxy_credits_usd`, `net_charged_usd`, `credits_refunded_usd` and the `captcha` attempts list (TypeScript: `BrowserUsageFields`, `BrowserExit`, `CaptchaAttempt`; Python: the same names as typed dicts). `createAgent({ captcha: "auto" | "off" })` / `create_agent(captcha=...)` sets automatic captcha solving for the browser. `Job` has `captcha` and `captchaMessage` (Python: `captcha`, `captcha_message`) from the task result. `RecipeRun`, `RobotRun` and `RobotRunRow` have `creditsUsd` (Python: `credits_usd`), the exact charge.
+- `@browsa/mcp`: `start_browser` takes `captcha` (`auto` or `off`) and answers with `exit`, `proxy_credits_usd`, `credits_refunded_usd`, `net_charged_usd` and `captcha`; `run_task` and `get_job` pass the same fields through, plus `captcha_message`.
+
+### Changed
+
+- READMEs of all four packages: $3 of free credits, dollar prices, captchas charged per solve, and the `captcha: "off"` option.
+- `create-browsa-app`: its templates depend on `browsa` ^0.9.1 (was ^0.8.0).
+
 ## 0.10.0 (`@browsa/mcp` only, 2026-12-01)
 
 No breaking change.

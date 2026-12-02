@@ -20,7 +20,7 @@ Zero dependencies. Pure stdlib. Single-file wheel.
 
 ## Five-line hello world
 
-You need a Browsa API key: create one at [app.browsa.io/dashboard/keys](https://app.browsa.io/dashboard/keys) and set it as `BROWSA_API_KEY`. New accounts get 100 free credits after email verification, no card.
+You need a Browsa API key: create one at [app.browsa.io/dashboard/keys](https://app.browsa.io/dashboard/keys) and set it as `BROWSA_API_KEY`. New accounts get $3 of free credits after email verification, no card.
 
 ```python
 from browsa import Client
@@ -146,7 +146,7 @@ csv_text = c.robot_runs.export(run.id)          # or format="json"
 | | |
 |---|---|
 | Price | `robot.health.price_credits` per successful row, the same as the agent task. Failed rows are free. |
-| Settings | `model` (records and repairs), `proxy` (Browsa's network: datacenter 5, residential 50 credits/GB; or a saved `proxy_id`, free), `browser` (`os`, `screen`), `secrets` (names of workspace secrets every row may type). Unset is Auto. `update(settings=...)` changes only the parts you pass. |
+| Settings | `model` (records and repairs), `proxy` (Browsa's network, data billed per GB at the dollar prices `proxy_network()` lists; or a saved `proxy_id`, free), `browser` (`os`, `screen`), `secrets` (names of workspace secrets every row may type). Unset is Auto. `update(settings=...)` changes only the parts you pass. |
 | More | `list`, `get`, `update`, `delete`, `pause`, `resume`, `runs`, `alerts`, `mark_alerts_read`. `AsyncClient` has the same under `await`. Recipes alone: `create_recipe`, `run_recipe`, `get_recipe_run`. |
 
 Guide: <https://browsa.io/guides/robots>.
@@ -299,6 +299,8 @@ c.act(b["id"], "click", role="button", name="Sign in")
 ```
 
 `status` is `ok`, `failed`, `blocked`, `challenge` or `stale`; none of them raises. `stale` means the ids came from a view the server no longer has (`ids_reset` is true): nothing was done and `text` carries a new view. Both calls are free. Format and actions: <https://browsa.io/docs#agents-observe>.
+
+A captcha Browsa solves in your browser (reCAPTCHA, hCaptcha, Turnstile) is charged per solve, and each one is listed in the browser's `captcha`. `create_agent(captcha="off")` keeps Browsa from touching the browser.
 
 ### Downloads and Phantom Live
 

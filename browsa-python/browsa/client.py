@@ -1543,6 +1543,7 @@ class Client:
                      proxy: Optional[Proxy] = None,
                      proxy_id: Optional[str] = None,
                      idle_timeout: Optional[str] = None,
+                     captcha: Optional[str] = None,
                      **opts: Any) -> dict:
         """POST /v1/agents — provision an agent.
 
@@ -1576,6 +1577,11 @@ class Client:
         "country": "us"}``, nothing else next to network; only when
         proxy_network() reports enabled). proxy_id: a saved proxy instead.
 
+        captcha: "auto" (default) lets Browsa solve a captcha widget in this
+        browser by itself while your code drives it, charged per solve;
+        "off" means it never touches the browser. The captchas met are
+        listed in the browser's `captcha` (see BrowserUsageFields).
+
         Returns the agent envelope incl. `id`, `cdp_http`, `cdp_url`, `expires_at`.
         With the built-in network it also has `proxy_network`, `proxy_bytes`
         and `proxy_credits`.
@@ -1592,6 +1598,7 @@ class Client:
             "port_scan_protection": port_scan_protection,
             "proxy": proxy, "proxy_id": proxy_id,
             "idle_timeout": idle_timeout,
+            "captcha": captcha,
         }.items():
             if v is not None: body[k] = v
         body.update(opts)

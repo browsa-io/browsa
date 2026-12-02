@@ -12,7 +12,7 @@
 [![npm version](https://img.shields.io/npm/v/@browsa/mcp.svg)](https://www.npmjs.com/package/@browsa/mcp)
 [![CI](https://github.com/browsa-io/browsa/actions/workflows/ci.yml/badge.svg)](https://github.com/browsa-io/browsa/actions/workflows/ci.yml)
 
-You need a Browsa API key: create one at [app.browsa.io/dashboard/keys](https://app.browsa.io/dashboard/keys) and replace `agt_live_...` below with it. New accounts get 100 free credits after email verification, no card.
+You need a Browsa API key: create one at [app.browsa.io/dashboard/keys](https://app.browsa.io/dashboard/keys) and replace `agt_live_...` below with it. New accounts get $3 of free credits after email verification, no card.
 
 ## Install
 
@@ -198,6 +198,8 @@ flow {op: "run", name: "book-search", params: {query: "travel"}}
 - Tokens in URLs (query and fragment parameters such as `token`, `key`, `session`, `code`, `signature`) are shown as `***` in every answer. `BROWSA_MCP_REDACT=off` turns this off for debugging.
 - The server writes no files. Screenshots and page text come back inline; state (open browsers, a flow being recorded, captcha spend) is kept in memory.
 - Live links are single use and expire.
+
+`start_browser` (group `cdp`) takes `captcha: "off"` to keep Browsa from solving captchas in that browser; by default a solved captcha is charged per solve.
 
 ## More tools (optional groups)
 

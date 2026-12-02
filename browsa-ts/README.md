@@ -21,7 +21,7 @@ Zero deps. Pure Node 18+ fetch. Single ESM+CJS bundle. Audit-friendly.
 
 ## Five-line hello world
 
-You need a Browsa API key: create one at [app.browsa.io/dashboard/keys](https://app.browsa.io/dashboard/keys) and set it as `BROWSA_API_KEY`. New accounts get 100 free credits after email verification, no card.
+You need a Browsa API key: create one at [app.browsa.io/dashboard/keys](https://app.browsa.io/dashboard/keys) and set it as `BROWSA_API_KEY`. New accounts get $3 of free credits after email verification, no card.
 
 ```ts
 import { Client } from "browsa";
@@ -166,7 +166,7 @@ const csv = await c.robotRuns.export(run.id);          // or { format: "json" }
 | | |
 |---|---|
 | Price | `robot.health.priceCredits` per successful row, the same as the agent task. Failed rows are free. |
-| Settings | `model` (records and repairs), `proxy` (Browsa's network: datacenter 5, residential 50 credits/GB; or a saved `proxyId`, free), `browser` (`os`, `screen`), `secrets` (names of workspace secrets every row may type). Unset is Auto. `update({ settings })` changes only the parts you pass. |
+| Settings | `model` (records and repairs), `proxy` (Browsa's network, data billed per GB at the dollar prices `proxyNetwork()` lists; or a saved `proxyId`, free), `browser` (`os`, `screen`), `secrets` (names of workspace secrets every row may type). Unset is Auto. `update({ settings })` changes only the parts you pass. |
 | More | `list`, `get`, `update`, `delete`, `pause`, `resume`, `runs`, `alerts`, `markAlertsRead`. Recipes alone: `createRecipe`, `runRecipe`, `getRecipeRun`. |
 
 Guide: <https://browsa.io/guides/robots>.
@@ -258,7 +258,7 @@ while (!["completed", "failed", "cancelled"].includes(job.status)) {
 
 ### Sessions: follow-up messages on the same browser
 
-Start a task with `createSession` and the browser stays up after it ends (15 minutes by default, `browserTtlSeconds` up to 3600), so you can send follow-ups that continue on the same page. A follow-up pays no new browser, only the task's base and step credits.
+Start a task with `createSession` and the browser stays up after it ends (15 minutes by default, `browserTtlSeconds` up to 3600), so you can send follow-ups that continue on the same page. A follow-up pays no new browser, only the task's steps.
 
 ```ts
 const s = await c.createSession({ task: "Go to example.com and return the page title.", llm: "browsa" });
@@ -300,6 +300,8 @@ await c.act(b.id, { action: "click", role: "button", name: "Sign in" });
 ```
 
 `status` is `ok`, `failed`, `blocked`, `challenge` or `stale`; none of them throws. `stale` means the ids came from a view the server no longer has (`ids_reset` is true): nothing was done and `text` carries a new view. Both calls are free. Format and actions: <https://browsa.io/docs#agents-observe>.
+
+A captcha Browsa solves in your browser (reCAPTCHA, hCaptcha, Turnstile) is charged per solve, and each one is listed in the browser's `captcha`. `createAgent({ captcha: "off" })` keeps Browsa from touching the browser.
 
 ### Downloads and Phantom Live
 
