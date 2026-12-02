@@ -644,15 +644,54 @@ class OpenSession(TypedDict):
     expires_at: str
 
 
+class ExitSetting(TypedDict, total=False):
+    """``exit_setting`` on a saved profile: where its next browser leaves
+    from. ``kind`` is "direct" (no proxy), "network" (Browsa's proxy
+    network), "saved_proxy" or "own_proxy". ``network`` ("datacenter" or
+    "residential") is for kind network, ``proxy_id`` for saved_proxy,
+    ``country`` is a lower-case ISO-2 code when known, ``changed_at`` an
+    RFC 3339 time (absent when not known). Never holds a proxy login."""
+    kind: str
+    network: str
+    country: str
+    proxy_id: str
+    changed_at: str
+
+
 class ProfileFields(TypedDict, total=False):
     """Fields a browser dict carries about saved profiles. ``kind`` is
     "profile" (a saved profile) or "temporary" (every other browser); the
     rest are on saved profiles only: ``name`` (empty when none), ``notes``
-    (free text) and ``open_session`` (OpenSession or None)."""
+    (free text), ``tags`` (up to 10, sorted), ``favorite`` (starred),
+    ``exit_setting`` (ExitSetting or None for an old profile) and
+    ``open_session`` (OpenSession or None)."""
     kind: str
     name: str
     notes: str
+    tags: list
+    favorite: bool
+    exit_setting: Optional[ExitSetting]
     open_session: Optional[OpenSession]
+
+
+class ProfileTag(TypedDict):
+    """One row of ``profile_tags()``: a tag and how many profiles carry it."""
+    tag: str
+    count: int
+
+
+class ProfileBulkError(TypedDict, total=False):
+    code: str
+    message: str
+
+
+class ProfileBulkResult(TypedDict, total=False):
+    """One result of ``bulk_profiles()``, in the order the ids were sent.
+    Check ``ok`` on each; ``error`` is set when it is False (for example
+    code NOT_FOUND)."""
+    id: str
+    ok: bool
+    error: ProfileBulkError
 
 
 class ProfileRun(TypedDict):

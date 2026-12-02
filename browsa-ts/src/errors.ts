@@ -35,3 +35,17 @@ export class RateLimitError extends BrowsaError {
 export class InvalidIDError extends BrowsaError { constructor(...a: ConstructorParameters<typeof BrowsaError>) { super(...a); this.name = "InvalidIDError"; } }
 export class NotFoundError extends BrowsaError { constructor(...a: ConstructorParameters<typeof BrowsaError>) { super(...a); this.name = "NotFoundError"; } }
 export class TimeoutError extends BrowsaError { constructor(...a: ConstructorParameters<typeof BrowsaError>) { super(...a); this.name = "TimeoutError"; } }
+
+/** Codes of the saved-profile conflicts, see ProfileError. */
+export const PROFILE_ERROR_CODES = ["SESSION_OPEN", "EXIT_CHANGING", "PROXY_NOT_COPYABLE", "NOT_A_SAVED_PROFILE", "NO_OPEN_SESSION"] as const;
+export type ProfileErrorCode = typeof PROFILE_ERROR_CODES[number];
+/**
+ * A saved-profile conflict. `code` is one of:
+ * - `SESSION_OPEN` (409): a browser is open on the profile; closeProfile() first, then change its location.
+ * - `EXIT_CHANGING` (409): the profile's location is being applied; retry openProfile() in a few seconds.
+ * - `PROXY_NOT_COPYABLE` (409): cloneProfile() cannot copy the source's exit; pass `proxy` or `proxyId`.
+ * - `NOT_A_SAVED_PROFILE`: the id is not a saved profile.
+ * - `NO_OPEN_SESSION` (409): profileLive() needs an open browser; openProfile() first.
+ * It is an APIError, so `instanceof APIError` still matches.
+ */
+export class ProfileError extends APIError { constructor(...a: ConstructorParameters<typeof BrowsaError>) { super(...a); this.name = "ProfileError"; } }

@@ -43,7 +43,7 @@ That runs Phantom, our own browser, in a temporary cloud browser, driven by Brow
 
 ## Saved profiles
 
-A saved profile is a browser that keeps its cookies, logins and fingerprint between sessions. Log in once, and every later browser on it starts logged in. Creating one costs $1.00 (10 credits) and the same again every 30 days; each browser you open on it is billed per started hour.
+A saved profile is a browser that keeps its cookies, logins and fingerprint between sessions. Log in once, and every later browser on it starts logged in. Creating one costs $1.00 (10 credits) and the same again every 30 days; a browser on it is $0.10 an hour, billed per minute; unused time is refunded when it closes. Opening a profile that already has a browser open returns that browser and charges nothing (`restart: true` opens a new one).
 
 ```ts
 const p = await c.createProfile({ name: "shopper", notes: "uses the work card" });   // opens its first browser
@@ -54,21 +54,32 @@ const b = await c.openProfile(p.id, { startUrl: "https://example.com/account" })
 const link = await c.profileLive(p.id, { scope: "view" });                          // Phantom Live link to watch it
 
 await c.updateProfile(p.id, { name: "shopper (EU)" });      // name and/or notes; "" clears
+await c.updateProfile(p.id, { tags: ["shop", "eu"], favorite: true });   // tags replace the whole list
+await c.closeProfile(p.id);                                  // a location change needs no open browser (else ProfileError SESSION_OPEN)
+await c.updateProfile(p.id, { proxy: { network: "residential", country: "de" } });   // or { proxyId: "px_..." }, or { proxy: null } for no proxy
+const copy = await c.cloneProfile(p.id, { name: "shopper 2" });   // same settings, new fingerprint, empty; 10 credits
+console.log(await c.profileTags());                         // [{ tag: "shop", count: 3 }]
+const res = await c.bulkProfiles([p.id, copy.id], "tag", { tags: ["batch"] });   // close, delete, tag, untag, favorite, unfavorite
+const failed = res.filter((r) => !r.ok);                    // one result per id; check ok
+const shop = await c.listProfiles({ tag: "shop", favorite: true, limit: 20 });
 const { sessions, total } = await c.profileRuns(p.id);      // its browser sessions, newest first
 const all = await c.listProfiles({ includeDeleted: false });
 await c.deleteProfile(p.id);                                // for good, with its cookies
 ```
 
-Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes` and `open_session` (null when none is open). `listIdentities()`, `createAgent({ persona })` and `openSession()` are older names for the same thing and keep working. The CLI has `browsa profiles list|create|get|open|close|rename|notes|delete|runs|live`; `browsa identities` stays.
+Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (null when none is open). Conflicts throw `ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxyId` to `cloneProfile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`openProfile` first). `listIdentities()`, `createAgent({ persona })` and `openSession()` are older names for the same thing and keep working. The CLI has `browsa profiles list|create|get|open|close|rename|notes|delete|runs|live|tags|tag|untag|favorite|unfavorite|clone|location|bulk`; `browsa identities` stays.
 
 | Method | Endpoint |
 |---|---|
-| `createProfile({ name?, notes?, ...createAgent options })` | `POST /v1/profiles` |
-| `listProfiles({ includeDeleted?, limit?, status? })` | `GET /v1/profiles` |
+| `createProfile({ name?, notes?, tags?, favorite?, ...createAgent options })` | `POST /v1/profiles` |
+| `listProfiles({ includeDeleted?, limit?, status?, tag?, favorite? })` | `GET /v1/profiles` |
+| `profileTags()` | `GET /v1/profiles/tags` |
+| `bulkProfiles(ids, action, { tags? })` | `POST /v1/profiles/bulk` |
+| `cloneProfile(id, { name?, tags?, proxy?, proxyId? })` | `POST /v1/profiles/{id}/clone` |
 | `getProfile(id)` | `GET /v1/profiles/{id}` |
-| `updateProfile(id, { name?, notes? })` | `PATCH /v1/profiles/{id}` |
+| `updateProfile(id, { name?, notes?, tags?, favorite?, proxy?, proxyId?, country? })` | `PATCH /v1/profiles/{id}` |
 | `deleteProfile(id)` | `DELETE /v1/profiles/{id}` |
-| `openProfile(id, { startUrl?, country?, ttl?, untilStopped?, idleTimeout? })` | `POST /v1/profiles/{id}/sessions` |
+| `openProfile(id, { startUrl?, country?, ttl?, untilStopped?, idleTimeout?, restart? })` | `POST /v1/profiles/{id}/sessions` |
 | `closeProfile(id)` | `DELETE /v1/profiles/{id}/sessions` |
 | `profileRuns(id, { limit? })` | `GET /v1/profiles/{id}/sessions` |
 | `profileLive(id, { scope?, ttlSeconds? })` | `POST /v1/profiles/{id}/live` |

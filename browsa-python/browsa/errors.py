@@ -65,6 +65,27 @@ class NotFoundError(BrowsaError):
     """404 — the resource doesn't exist, was deleted, or belongs to a different workspace."""
 
 
+class ProfileError(APIError):
+    """A saved-profile conflict. ``code`` is one of:
+
+    - ``SESSION_OPEN`` (409): a browser is open on the profile; close it first
+      (``close_profile``) before changing its location.
+    - ``EXIT_CHANGING`` (409): the profile's location is being applied; retry
+      ``open_profile`` in a few seconds.
+    - ``PROXY_NOT_COPYABLE`` (409): ``clone_profile`` cannot copy the source's
+      exit; pass ``proxy`` or ``proxy_id``.
+    - ``NOT_A_SAVED_PROFILE``: the id is not a saved profile.
+    - ``NO_OPEN_SESSION`` (409): ``profile_live`` needs an open browser;
+      ``open_profile`` first.
+
+    It is an APIError, so ``except APIError`` still catches it."""
+
+
+PROFILE_ERROR_CODES = (
+    "SESSION_OPEN", "EXIT_CHANGING", "PROXY_NOT_COPYABLE", "NOT_A_SAVED_PROFILE", "NO_OPEN_SESSION",
+)
+
+
 class TimeoutError(BrowsaError):  # noqa: A001 — shadows builtin intentionally
     """Local: the SDK timed out waiting on a long-poll or socket read."""
 
@@ -86,6 +107,8 @@ def from_response(status: int, body: Any) -> BrowsaError:
         cls = RateLimitError
     elif status == 400 and code == "INVALID_ID":
         cls = InvalidIDError
+    elif code in PROFILE_ERROR_CODES:
+        cls = ProfileError
     elif status == 404 or code == "NOT_FOUND":
         cls = NotFoundError
     else:

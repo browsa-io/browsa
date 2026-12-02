@@ -14,7 +14,7 @@ const wrap = (m) => {
   return m;
 };
 
-const NEW = ["list_profiles", "create_profile", "open_profile", "close_profile", "update_profile", "delete_profile", "profile_runs"];
+const NEW = ["list_profiles", "create_profile", "open_profile", "close_profile", "update_profile", "delete_profile", "profile_runs", "clone_profile", "bulk_profiles"];
 
 const routes = {
   "GET /v1/profiles": () => ({ agents: [{ id: "agt_p1", name: "shopper", notes: "n", status: "running", open_session: null, created_at: "t", mode: "persistent" }], count: 1 }),
@@ -96,7 +96,7 @@ describe("profiles group", () => {
     assert.deepEqual(patches.slice(-2), [{ name: "x" }, { notes: "" }]);
     const none = await mcp.call("update_profile", { profile_id: "agt_p1" });
     assert.equal(none.isError, true);
-    assert.match(none.body.error, /name, notes or both/);
+    assert.match(none.body.error, /name, notes, tags, favorite or location/);
   });
 
   test("delete_profile and profile_runs", async () => {

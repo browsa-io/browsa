@@ -74,10 +74,22 @@ Drive a Phantom browser:
 
 Saved profiles (keep cookies and logins between browsers):
   browsa profiles [list]                  List saved profiles
-  browsa profiles create [--name N] [--notes T]   Create one and open its first browser ($1.00)
+        [--tag T] [--favorite[ false]] [--limit N] [--include-deleted]
+  browsa profiles create [--name N] [--notes T] [--tag T,T] [--favorite]   Create one and open its first browser ($1.00)
   browsa profiles get <id>                Show one profile
-  browsa profiles open <id> [--url <url>] Open a browser on it
+  browsa profiles open <id> [--url <url>] [--restart]   Open a browser on it: $0.10 an hour, billed per minute,
+                                          unused time refunded when it closes. If one is already open, that one is
+                                          returned and nothing is charged (--restart opens a new one).
   browsa profiles close <id>              Stop its open browser (the profile stays)
+  browsa profiles tags                    Every tag in use, with how many profiles carry it
+  browsa profiles tag <id> <tag...>       Add tags
+  browsa profiles untag <id> <tag...>     Remove tags
+  browsa profiles favorite <id>           Star it (unfavorite removes the star)
+  browsa profiles clone <id> [--name N] [--tag T,T] [--proxy-id <id> | --none]   Copy its settings into a new profile ($1.00)
+  browsa profiles location <id> --network datacenter|residential --country cc   Where its next browser leaves from
+  browsa profiles location <id> --proxy-id <id> | --none                         (needs no open browser)
+  browsa profiles bulk <action> <id...>   close, delete, tag, untag, favorite or unfavorite (up to 50 ids;
+                                          tag and untag take --tag T,T)
   browsa profiles rename <id> "<name>"    Set the name ("" clears it)
   browsa profiles notes <id> "<text>"     Set the notes ("" clears them)
   browsa profiles delete <id>             Delete it for good, with its cookies
@@ -140,9 +152,22 @@ function llmSummary(job: Job): string {
   return parts.length ? `llm: ${parts.join(" · ")}` : "";
 }
 
+/** The address to connect Playwright to: the browser-level HTTP endpoint (cdp_http); cdp_url is a page-level websocket. */
+function connectAddress(r: Record<string, any>): string | undefined {
+  return r.cdp_http ?? r.cdp_url;
+}
+
+/** Tags from `--tag a,b` plus any extra words. */
+function tagList(flag: string | true | undefined, extra: string[] = []): string[] {
+  const out: string[] = [];
+  if (typeof flag === "string") out.push(...flag.split(","));
+  out.push(...extra);
+  return out.map((t) => t.trim()).filter(Boolean);
+}
+
 async function main() {
   const argv = process.argv.slice(2);
-  if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") {
+  if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) {
     console.log(HELP);
     return;
   }
@@ -253,7 +278,13 @@ async function main() {
         const label = (a: Record<string, any>) => `${a.id ?? "-"}  ${a.name || a.persona || "-"}  ${a.status ?? "-"}${a.open_session ? "  open" : ""}`;
         switch (sub) {
           case "list": {
-            const r = await c.listProfiles({ includeDeleted: args.flags["include-deleted"] === true });
+            const fav = args.flags.favorite;
+            const r = await c.listProfiles({
+              includeDeleted: args.flags["include-deleted"] === true,
+              ...(typeof args.flags.tag === "string" ? { tag: args.flags.tag } : {}),
+              ...(fav !== undefined ? { favorite: fav !== "false" } : {}),
+              ...(args.flags.limit !== undefined ? { limit: parseInt(String(args.flags.limit), 10) } : {}),
+            });
             if (json) return out(r, true);
             if (!r.length) console.log("no saved profiles");
             for (const a of r) console.log(label(a));
@@ -263,10 +294,13 @@ async function main() {
             const opts: Record<string, any> = {};
             if (typeof args.flags.name === "string") opts.name = args.flags.name;
             if (typeof args.flags.notes === "string") opts.notes = args.flags.notes;
+            const ctags = tagList(args.flags.tag);
+            if (ctags.length) opts.tags = ctags;
+            if (args.flags.favorite !== undefined) opts.favorite = args.flags.favorite !== "false";
             const r = await c.createProfile(opts);
             if (json) return out(r, true);
             console.log(`id: ${r.id ?? r.agent_id ?? "-"}`);
-            const connect = r.cdp_url ?? r.cdp_http;
+            const connect = connectAddress(r);
             if (connect) console.log(`connect: ${connect}`);
             if (r.live_url) console.log(`live: ${r.live_url}`);
             return;
@@ -280,10 +314,13 @@ async function main() {
             return;
           }
           case "open": {
-            const r = await c.openProfile(needId(), typeof args.flags.url === "string" ? { startUrl: args.flags.url } : {});
+            const r = await c.openProfile(needId(), {
+              ...(typeof args.flags.url === "string" ? { startUrl: args.flags.url } : {}),
+              ...(args.flags.restart === true ? { restart: true } : {}),
+            });
             if (json) return out(r, true);
             console.log(`id: ${r.id ?? id}`);
-            const connect = r.cdp_url ?? r.cdp_http;
+            const connect = connectAddress(r);
             if (connect) console.log(`connect: ${connect}`);
             if (r.live_url) console.log(`live: ${r.live_url}`);
             return;
@@ -325,8 +362,80 @@ async function main() {
             if (r.expires_at) console.log(`expires: ${r.expires_at}`);
             return;
           }
+          case "tags": {
+            const r = await c.profileTags();
+            if (json) return out(r, true);
+            if (!r.length) console.log("no tags");
+            for (const t of r) console.log(`${t.tag}  ${t.count}`);
+            return;
+          }
+          case "tag":
+          case "untag": {
+            const pid = needId();
+            const tags = tagList(undefined, args.positional.slice(3));
+            if (!tags.length) { console.error(`error: usage: browsa profiles ${sub} <id> <tag...>`); process.exit(2); }
+            const r = await c.bulkProfiles([pid], sub, { tags });
+            if (json) return out(r, true);
+            console.log(r[0]?.ok ? `${sub === "tag" ? "tagged" : "untagged"} ${pid}: ${tags.join(", ")}` : `error: ${r[0]?.error?.code ?? "failed"}`);
+            if (!r[0]?.ok) process.exit(1);
+            return;
+          }
+          case "favorite":
+          case "unfavorite": {
+            const r = await c.updateProfile(needId(), { favorite: sub === "favorite" });
+            if (json) return out(r, true);
+            console.log(`${sub === "favorite" ? "starred" : "unstarred"} ${id}`);
+            return;
+          }
+          case "clone": {
+            const opts: Record<string, any> = {};
+            if (typeof args.flags.name === "string") opts.name = args.flags.name;
+            const ctags = tagList(args.flags.tag);
+            if (ctags.length) opts.tags = ctags;
+            if (typeof args.flags["proxy-id"] === "string") opts.proxyId = args.flags["proxy-id"];
+            if (args.flags.none === true) opts.proxy = null;
+            const r = await c.cloneProfile(needId(), opts);
+            if (json) return out(r, true);
+            console.log(`id: ${r.id ?? r.agent_id ?? "-"}`);
+            const connect = connectAddress(r);
+            if (connect) console.log(`connect: ${connect}`);
+            if (r.live_url) console.log(`live: ${r.live_url}`);
+            return;
+          }
+          case "location": {
+            const pid = needId();
+            const network = args.flags.network;
+            const country = args.flags.country;
+            const proxyId = args.flags["proxy-id"];
+            const none = args.flags.none === true;
+            const modes = [typeof network === "string", typeof proxyId === "string", none].filter(Boolean).length;
+            if (modes !== 1 || (typeof network === "string" && typeof country !== "string")) {
+              console.error("error: usage: browsa profiles location <id> --network <datacenter|residential> --country <cc> | --proxy-id <id> | --none");
+              process.exit(2);
+            }
+            const opts: Record<string, any> = typeof network === "string"
+              ? { proxy: { network, country } }
+              : typeof proxyId === "string" ? { proxyId } : { proxy: null };
+            const r = await c.updateProfile(pid, opts);
+            if (json) return out(r, true);
+            console.log(label(r));
+            const x = r.exit_setting;
+            if (x) console.log(`location: ${x.kind}${x.network ? ` ${x.network}` : ""}${x.country ? ` ${x.country}` : ""}${x.proxy_id ? ` ${x.proxy_id}` : ""} (applies from the next open)`);
+            return;
+          }
+          case "bulk": {
+            const action = args.positional[2];
+            const ids = args.positional.slice(3);
+            if (!action || !ids.length) { console.error("error: usage: browsa profiles bulk <close|delete|tag|untag|favorite|unfavorite> <id...> [--tag T,T]"); process.exit(2); }
+            const btags = tagList(args.flags.tag);
+            const r = await c.bulkProfiles(ids, action as any, btags.length ? { tags: btags } : {});
+            if (json) return out(r, true);
+            for (const x of r) console.log(x.ok ? `${x.id}  ok` : `${x.id}  ${x.error?.code ?? "failed"}${x.error?.message ? `: ${x.error.message}` : ""}`);
+            if (r.some((x) => !x.ok)) process.exit(1);
+            return;
+          }
           default:
-            console.error("error: usage: browsa profiles list|create|get|open|close|rename|notes|delete|runs|live");
+            console.error("error: usage: browsa profiles list|create|get|open|close|rename|notes|delete|runs|live|tags|tag|untag|favorite|unfavorite|clone|location|bulk");
             process.exit(2);
         }
       }

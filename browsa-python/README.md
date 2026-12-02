@@ -42,7 +42,7 @@ That runs Phantom, our own browser, in a temporary cloud browser, driven by Brow
 
 ## Saved profiles
 
-A saved profile is a browser that keeps its cookies, logins and fingerprint between sessions. Log in once, and every later browser on it starts logged in. Creating one costs $1.00 (10 credits) and the same again every 30 days; each browser you open on it is billed per started hour.
+A saved profile is a browser that keeps its cookies, logins and fingerprint between sessions. Log in once, and every later browser on it starts logged in. Creating one costs $1.00 (10 credits) and the same again every 30 days; a browser on it is $0.10 an hour, billed per minute; unused time is refunded when it closes. Opening a profile that already has a browser open returns that browser and charges nothing (`restart=True` opens a new one).
 
 ```python
 p = c.create_profile(name="shopper", notes="uses the work card")   # opens its first browser
@@ -53,21 +53,32 @@ b = c.open_profile(p["id"], start_url="https://example.com/account")   # a new b
 link = c.profile_live(p["id"], scope="view")   # Phantom Live link to watch it
 
 c.update_profile(p["id"], name="shopper (EU)")   # name and/or notes; "" clears
+c.update_profile(p["id"], tags=["shop", "eu"], favorite=True)   # tags replace the whole list
+c.close_profile(p["id"])                         # a location change needs no open browser (else ProfileError SESSION_OPEN)
+c.update_profile(p["id"], proxy={"network": "residential", "country": "de"})   # or proxy_id="px_...", or proxy=None for no proxy
+copy = c.clone_profile(p["id"], name="shopper 2")   # same settings, new fingerprint, empty; 10 credits
+print(c.profile_tags())                          # [{"tag": "shop", "count": 3}]
+res = c.bulk_profiles([p["id"], copy["id"]], "tag", tags=["batch"])   # close, delete, tag, untag, favorite, unfavorite
+bad = [r for r in res if not r["ok"]]            # one result per id; check ok
+shop = c.list_profiles(tag="shop", favorite=True, limit=20)
 runs = c.profile_runs(p["id"])                   # {"sessions": [...], "total": n}, newest first
 profiles = c.list_profiles(include_deleted=False)
 c.delete_profile(p["id"])                        # for good, with its cookies
 ```
 
-`AsyncClient` has the same methods. Every browser dict has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes` and `open_session` (None when none is open). `list_identities()`, `create_agent(persona=...)` and `open_session()` are older names for the same thing and keep working.
+`AsyncClient` has the same methods. Every browser dict has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (None when none is open). Conflicts raise `browsa.ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxy_id` to `clone_profile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`open_profile` first). `list_identities()`, `create_agent(persona=...)` and `open_session()` are older names for the same thing and keep working.
 
 | Method | Endpoint |
 |---|---|
-| `create_profile(*, name=None, notes=None, **create_agent options)` | `POST /v1/profiles` |
-| `list_profiles(*, include_deleted=False, limit=None, status=None)` | `GET /v1/profiles` |
+| `create_profile(*, name=None, notes=None, tags=None, favorite=None, **create_agent options)` | `POST /v1/profiles` |
+| `list_profiles(*, include_deleted=False, limit=None, status=None, tag=None, favorite=None)` | `GET /v1/profiles` |
+| `profile_tags()` | `GET /v1/profiles/tags` |
+| `bulk_profiles(ids, action, *, tags=None)` | `POST /v1/profiles/bulk` |
+| `clone_profile(profile_id, *, name=None, tags=None, proxy=..., proxy_id=None)` | `POST /v1/profiles/{id}/clone` |
 | `get_profile(profile_id)` | `GET /v1/profiles/{id}` |
-| `update_profile(profile_id, *, name=None, notes=None)` | `PATCH /v1/profiles/{id}` |
+| `update_profile(profile_id, *, name=None, notes=None, tags=None, favorite=None, proxy=..., proxy_id=None, country=None)` | `PATCH /v1/profiles/{id}` |
 | `delete_profile(profile_id)` | `DELETE /v1/profiles/{id}` |
-| `open_profile(profile_id, *, start_url=None, country=None, ttl=None, until_stopped=False, idle_timeout=None)` | `POST /v1/profiles/{id}/sessions` |
+| `open_profile(profile_id, *, start_url=None, country=None, ttl=None, until_stopped=False, idle_timeout=None, restart=False)` | `POST /v1/profiles/{id}/sessions` |
 | `close_profile(profile_id)` | `DELETE /v1/profiles/{id}/sessions` |
 | `profile_runs(profile_id, *, limit=None)` | `GET /v1/profiles/{id}/sessions` |
 | `profile_live(profile_id, *, scope=None, ttl_seconds=None)` | `POST /v1/profiles/{id}/live` |

@@ -2,6 +2,26 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.11.0 (npm `browsa` and PyPI `browsa`), 0.12.0 (`@browsa/mcp`), 2026-12-03
+
+No breaking change. Every existing method, tool, command and name works as before. The SDKs now cover all of `/v1/profiles`.
+
+### Added
+
+- npm `browsa`: `cloneProfile(id, { name, tags, proxy, proxyId })`, `bulkProfiles(ids, action, { tags })`, `profileTags()`. `createProfile` takes `tags` and `favorite`. `updateProfile` takes `tags`, `favorite` and the location: `proxy` (an object, or `null` for none), `proxyId` or `country`. `listProfiles` takes `tag`, `favorite`, `includeDeleted` and `limit`. `openProfile` takes `restart`. Types `ExitSetting`, `ProfileTag`, `ProfileBulkResult`, `ProfileBulkAction`, `ListProfilesOptions`, `UpdateProfileOptions`, `CloneProfileOptions`; `ProfileFields` has `tags`, `favorite` and `exit_setting`. New error class `ProfileError` (an `APIError`) for the codes `SESSION_OPEN`, `EXIT_CHANGING`, `PROXY_NOT_COPYABLE`, `NOT_A_SAVED_PROFILE` and `NO_OPEN_SESSION` (list: `PROFILE_ERROR_CODES`).
+- PyPI `browsa`: the same on `Client` and `AsyncClient`: `clone_profile`, `bulk_profiles`, `profile_tags`; `create_profile(tags=, favorite=)`; `update_profile(tags=, favorite=, proxy=, proxy_id=, country=)` (`proxy=None` means no proxy); `list_profiles(tag=, favorite=, include_deleted=, limit=)`; `open_profile(restart=)`. Typed dicts `ExitSetting`, `ProfileTag`, `ProfileBulkResult`; `ProfileFields` has `tags`, `favorite`, `exit_setting`. `ProfileError` (an `APIError`) and `PROFILE_ERROR_CODES`.
+- CLI: `browsa profiles tags`, `tag <id> <tag...>`, `untag`, `favorite`, `unfavorite`, `clone`, `location <id> --network <n> --country <cc> | --proxy-id <id> | --none`, `bulk <action> <id...>`; `list` takes `--tag`, `--favorite`, `--limit`; `create` takes `--tag`, `--favorite`; `open` takes `--restart`.
+- `@browsa/mcp`: `clone_profile` and `bulk_profiles` in the `profiles` group (now nine tools; `BROWSA_MCP_TOOLS=all` lists 46). `update_profile` takes `tags`, `favorite` and `location`; `create_profile` takes `tags` and `favorite`; `list_profiles` takes `tag` and `favorite`; `open_profile` takes `restart`. The default ten tools cost what they did.
+
+### Fixed
+
+- CLI: `browsa profiles open` (and `create`, `clone`) print `cdp_http`, the browser address Playwright and Puppeteer connect to, as `connect:`. They printed `cdp_url`, a page-level websocket those cannot use. `--json` still has both.
+- CLI: `browsa --help`, `browsa profiles --help` and any other `--help` print help without `BROWSA_API_KEY`.
+
+### Changed
+
+- Wording: a browser on a saved profile is $0.10 an hour, billed per minute; unused time is refunded when it closes (the text said "per started hour"). Opening a profile that already has a browser open returns that browser and charges nothing.
+
 ## 0.10.0 (npm `browsa` and PyPI `browsa`), 0.11.0 (`@browsa/mcp`), 2026-12-02
 
 No breaking change. Every existing method, tool, command and name works as before. `create-browsa-app` is unchanged.

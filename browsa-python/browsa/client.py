@@ -1991,14 +1991,18 @@ class Client:
                        proxy_id: Optional[str] = None,
                        idle_timeout: Optional[str] = None,
                        captcha: Optional[str] = None,
+                       tags: Optional[list[str]] = None,
+                       favorite: Optional[bool] = None,
                        idempotency_key: Optional[str] = None,
                        **opts: Any) -> dict:
         """POST /v1/profiles: create a saved profile and open its first
         browser. A saved profile keeps its cookies, logins and fingerprint
         between browsers. Charges 10 credits ($1.00) now and 10 more every
         30 days. ``name`` (up to 80 characters) and ``notes`` (up to 1500)
-        can be changed later with update_profile(). The other options are
-        those of create_agent(). The older way is create_agent(persona=...)."""
+        can be changed later with update_profile(). ``tags`` (up to 10, each
+        1 to 24 characters) and ``favorite`` set the labels and the star. The
+        other options are those of create_agent(). The older way is
+        create_agent(persona=...)."""
         body: dict = {}
         for k, v in {
             "name": name, "notes": notes, "country": country, "os_type": os_type,
@@ -2007,6 +2011,7 @@ class Client:
             "geolocation_data": geolocation_data, "media_devices_mode": media_devices_mode,
             "port_scan_protection": port_scan_protection, "proxy": proxy,
             "proxy_id": proxy_id, "idle_timeout": idle_timeout, "captcha": captcha,
+            "tags": tags, "favorite": favorite,
         }.items():
             if v is not None:
                 body[k] = v
@@ -2015,29 +2020,96 @@ class Client:
         return self._t.request("POST", "/v1/profiles", body=body, extra_headers=headers)
 
     def list_profiles(self, *, include_deleted: bool = False, limit: Optional[int] = None,
-                      status: Optional[str] = None) -> list[dict]:
+                      status: Optional[str] = None, tag: Optional[str] = None,
+                      favorite: Optional[bool] = None) -> list[dict]:
         """GET /v1/profiles: the workspace's saved profiles, newest first.
-        Deleted ones only with ``include_deleted=True``. (list_identities()
-        is the older name and also returns temporary browsers.)"""
+        Deleted ones only with ``include_deleted=True``. ``tag`` keeps the
+        profiles carrying that tag (case-insensitive), ``favorite=True`` or
+        ``False`` keeps the starred or the other ones, ``limit`` takes the
+        newest N (1 to 200, default 50). (list_identities() is the older
+        name and also returns temporary browsers.)"""
         body = self._t.request("GET", "/v1/profiles", query={
-            "limit": limit, "include_deleted": "true" if include_deleted else None, "status": status})
+            "limit": limit, "include_deleted": "true" if include_deleted else None, "status": status,
+            "tag": tag, "favorite": None if favorite is None else ("true" if favorite else "false")})
         return list((body or {}).get("agents") or []) if isinstance(body, dict) else []
+
+    def profile_tags(self) -> list[dict]:
+        """GET /v1/profiles/tags: every tag on an existing saved profile with
+        how many profiles carry it, sorted by tag: ``[{"tag": "shop", "count": 3}]``."""
+        body = self._t.request("GET", "/v1/profiles/tags")
+        return list((body or {}).get("tags") or []) if isinstance(body, dict) else []
+
+    def bulk_profiles(self, ids: list[str], action: str, *, tags: Optional[list[str]] = None) -> list[dict]:
+        """POST /v1/profiles/bulk: one action on 1 to 50 saved profiles.
+        ``action`` is "close", "delete" (for good), "tag", "untag" (these two
+        need ``tags``), "favorite" or "unfavorite". Returns one
+        ``{"id", "ok", "error"?}`` per id, in the order sent: a failure on one
+        id does not raise, check ``ok``. There is no bulk open."""
+        body: dict = {"ids": list(ids), "action": action}
+        if tags is not None:
+            body["tags"] = tags
+        r = self._t.request("POST", "/v1/profiles/bulk", body=body)
+        return list((r or {}).get("results") or []) if isinstance(r, dict) else []
+
+    def clone_profile(self, profile_id: str, *, name: Optional[str] = None,
+                      tags: Optional[list[str]] = None, proxy: Any = _UNSET,
+                      proxy_id: Optional[str] = None,
+                      idempotency_key: Optional[str] = None) -> dict:
+        """POST /v1/profiles/:id/clone: a new saved profile with the settings
+        of another (new fingerprint, no cookies or notes), with its first
+        browser open. Charged like create_profile() (10 credits). Without
+        ``name`` it is the source's name plus " (copy)"; without ``tags`` it
+        gets the source's. ``proxy`` (a dict, or None for no proxy) or
+        ``proxy_id`` are only for a source whose exit cannot be copied
+        (otherwise ProfileError PROXY_NOT_COPYABLE)."""
+        body: dict = {}
+        if name is not None:
+            body["name"] = name
+        if tags is not None:
+            body["tags"] = tags
+        if proxy is not _UNSET:
+            body["proxy"] = proxy
+        if proxy_id is not None:
+            body["proxy_id"] = proxy_id
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
+        return self._t.request("POST", f"/v1/profiles/{profile_id}/clone", body=body, extra_headers=headers)
 
     def get_profile(self, profile_id: str) -> dict:
         """GET /v1/profiles/:id. A temporary browser's id is a NotFoundError."""
         return self._t.request("GET", f"/v1/profiles/{profile_id}")
 
     def update_profile(self, profile_id: str, *, name: Optional[str] = None,
-                       notes: Optional[str] = None) -> dict:
-        """PATCH /v1/profiles/:id: set ``name``, ``notes`` or both. A field
-        you leave out stays; an empty string clears it. Free."""
+                       notes: Optional[str] = None, tags: Optional[list[str]] = None,
+                       favorite: Optional[bool] = None, proxy: Any = _UNSET,
+                       proxy_id: Optional[str] = None,
+                       country: Optional[str] = None) -> dict:
+        """PATCH /v1/profiles/:id: set any of ``name``, ``notes``, ``tags``
+        (replaces the whole list; ``[]`` clears it) and ``favorite``. A field
+        you leave out stays; an empty string clears name or notes. Free.
+
+        Change location: ``proxy`` (``{"network": "residential", "country":
+        "de"}``, your own proxy, or ``None`` for no proxy), ``proxy_id`` (a
+        saved proxy) or ``country`` alone (a new country on the proxy
+        network). Only while no browser is open (else ProfileError
+        SESSION_OPEN: close_profile() first); it applies from the next
+        open_profile(). The answer's ``exit_setting`` shows the new choice."""
         body: dict = {}
         if name is not None:
             body["name"] = name
         if notes is not None:
             body["notes"] = notes
+        if tags is not None:
+            body["tags"] = tags
+        if favorite is not None:
+            body["favorite"] = favorite
+        if proxy is not _UNSET:
+            body["proxy"] = proxy
+        if proxy_id is not None:
+            body["proxy_id"] = proxy_id
+        if country is not None:
+            body["country"] = country
         if not body:
-            raise ValueError("update_profile: pass name, notes or both")
+            raise ValueError("update_profile: pass at least one of name, notes, tags, favorite, proxy, proxy_id, country")
         return self._t.request("PATCH", f"/v1/profiles/{profile_id}", body=body)
 
     def delete_profile(self, profile_id: str) -> None:
@@ -2048,11 +2120,21 @@ class Client:
     def open_profile(self, profile_id: str, *, start_url: Optional[str] = None,
                      country: Optional[str] = None, ttl: Optional[str] = None,
                      until_stopped: bool = False, idle_timeout: Optional[str] = None,
+                     restart: bool = False,
                      idempotency_key: Optional[str] = None) -> dict:
         """POST /v1/profiles/:id/sessions: open a browser on the profile,
         with its cookies. ``start_url`` is the page it opens on
-        (``initial_url`` on the wire). Charged per started hour."""
+        (``initial_url`` on the wire). $0.10 an hour, billed per minute;
+        unused time is refunded when it closes.
+
+        If a browser is already open on the profile, this returns that
+        browser as it is (its ``cdp_http``, ``cost_usd`` "0.000") and charges
+        nothing. ``restart=True`` closes it and opens (and pays for) a new
+        one. While a location change is applied: ProfileError EXIT_CHANGING;
+        retry in a few seconds."""
         body: dict = {}
+        if restart:
+            body["restart"] = True
         if start_url is not None:
             body["initial_url"] = start_url
         if country is not None:
@@ -2382,6 +2464,15 @@ class AsyncClient:
 
     async def update_profile(self, profile_id: str, **kw: Any) -> dict:
         return await asyncio.to_thread(self._sync.update_profile, profile_id, **kw)
+
+    async def clone_profile(self, profile_id: str, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.clone_profile, profile_id, **kw)
+
+    async def bulk_profiles(self, ids: list[str], action: str, **kw: Any) -> list[dict]:
+        return await asyncio.to_thread(self._sync.bulk_profiles, ids, action, **kw)
+
+    async def profile_tags(self) -> list[dict]:
+        return await asyncio.to_thread(self._sync.profile_tags)
 
     async def open_profile(self, profile_id: str, **kw: Any) -> dict:
         return await asyncio.to_thread(self._sync.open_profile, profile_id, **kw)

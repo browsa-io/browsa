@@ -761,7 +761,8 @@ export interface StreamJobEventsOptions {
   signal?: AbortSignal;
 }
 
-export { BrowsaError, APIError, AuthError, RateLimitError, InvalidIDError, NotFoundError, TimeoutError } from "./errors";
+export { BrowsaError, APIError, AuthError, RateLimitError, InvalidIDError, NotFoundError, TimeoutError, ProfileError, PROFILE_ERROR_CODES } from "./errors";
+export type { ProfileErrorCode } from "./errors";
 export type { ErrorEnvelope } from "./errors";
 export {
   CaptchaClient, CaptchaError, CaptchaTimeoutError, captchaTasks, normalizeCaptchaTask, captchaProxyString,
@@ -773,7 +774,7 @@ export type {
   GeeTestSlideSolution, CloudflareSolution, TextQuestionSolution, DragDropSolution, BoundingBoxSolution,
   CaptchaCost, CaptchaReport, CaptchaTypeInfo,
 } from "./captcha";
-import { BrowsaError, APIError, AuthError, RateLimitError, InvalidIDError, NotFoundError, TimeoutError } from "./errors";
+import { BrowsaError, APIError, AuthError, RateLimitError, InvalidIDError, NotFoundError, TimeoutError, ProfileError, PROFILE_ERROR_CODES } from "./errors";
 import type { ErrorEnvelope } from "./errors";
 
 const DEFAULT_BASE_URL = "https://browsa.io";
@@ -1094,6 +1095,9 @@ function throwForStatus(status: number, body: ErrorEnvelope, retryAfter?: number
   if (status === 400 && code === "INVALID_ID") {
     throw new InvalidIDError(msg, { code, requestId, status, body });
   }
+  if (code && (PROFILE_ERROR_CODES as readonly string[]).includes(code)) {
+    throw new ProfileError(msg, { code, requestId, status, body });
+  }
   if (status === 404 || code === "NOT_FOUND") {
     throw new NotFoundError(msg, { code, requestId, status, body });
   }
@@ -1122,6 +1126,33 @@ export interface OpenSession {
   expires_at: string;
 }
 
+/** Where a saved profile's next browser leaves from (`exit_setting`). Never holds a proxy login. */
+export interface ExitSetting {
+  /** "direct": no proxy; "network": Browsa's proxy network; "saved_proxy"; "own_proxy": your own proxy (not shown). */
+  kind: "direct" | "network" | "saved_proxy" | "own_proxy" | string;
+  /** kind "network" only. */
+  network?: "datacenter" | "residential" | string;
+  /** Lower-case ISO-2, when known. */
+  country?: string;
+  /** kind "saved_proxy" only. */
+  proxy_id?: string;
+  /** RFC 3339; absent when not known. A browser opened after it already uses the setting. */
+  changed_at?: string;
+}
+
+/** One row of profileTags(). */
+export interface ProfileTag { tag: string; count: number }
+
+/** One result of bulkProfiles(), in the order the ids were sent. `error` is set when `ok` is false. */
+export interface ProfileBulkResult {
+  id: string;
+  ok: boolean;
+  error?: { code: string; message?: string };
+}
+
+/** The action of bulkProfiles(). There is no bulk open. */
+export type ProfileBulkAction = "close" | "delete" | "tag" | "untag" | "favorite" | "unfavorite";
+
 /** The fields a saved profile adds to a browser object. */
 export interface ProfileFields {
   /** "profile" for a saved profile, "temporary" for every other browser. */
@@ -1130,6 +1161,12 @@ export interface ProfileFields {
   name?: string;
   /** Free text; empty when none. */
   notes?: string;
+  /** Up to 10 labels, sorted. */
+  tags?: string[];
+  /** Starred. */
+  favorite?: boolean;
+  /** Where the next browser leaves from; null for a profile made before the setting existed. */
+  exit_setting?: ExitSetting | null;
   /** The session open now, or null. */
   open_session?: OpenSession | null;
 }
@@ -1165,6 +1202,10 @@ export interface CreateProfileOptions {
   name?: string;
   /** Free text, up to 1500 characters. */
   notes?: string;
+  /** Up to 10 labels, each 1 to 24 characters. */
+  tags?: string[];
+  /** Star the profile. */
+  favorite?: boolean;
   country?: string; idleTimeout?: string;
   osType?: string; ja3Profile?: string;
   screenResolution?: string; webrtcMode?: string;
@@ -1185,6 +1226,49 @@ export interface OpenProfileOptions {
   ttl?: string;
   untilStopped?: boolean;
   idleTimeout?: string;
+  /** Close the browser already open on the profile and open (and pay for) a new one. Without it, an already-open profile answers that browser (nothing charged). */
+  restart?: boolean;
+  idempotencyKey?: string;
+}
+
+/** Options for listProfiles(). */
+export interface ListProfilesOptions {
+  /** Add deleted profiles and ones whose creation failed. */
+  includeDeleted?: boolean;
+  /** The newest N matching profiles: 1 to 200, default 50. */
+  limit?: number;
+  status?: string;
+  /** Only profiles carrying this tag (case-insensitive). */
+  tag?: string;
+  /** true: only favorites; false: only the others. */
+  favorite?: boolean;
+}
+
+/** Options for updateProfile(). A field left out stays as it is. */
+export interface UpdateProfileOptions {
+  name?: string;
+  notes?: string;
+  /** Replaces the whole list; [] clears it. */
+  tags?: string[];
+  favorite?: boolean;
+  /** The new exit: Browsa's proxy network ({ network, country }), your own proxy, or null for no proxy. */
+  proxy?: Proxy | Record<string, any> | null;
+  /** A saved proxy as the new exit (not with `proxy`). */
+  proxyId?: string;
+  /** Alone: a new country on the profile's proxy network. */
+  country?: string;
+}
+
+/** Options for cloneProfile(). */
+export interface CloneProfileOptions {
+  /** Default: the source's name plus " (copy)". */
+  name?: string;
+  /** Default: the source's tags. */
+  tags?: string[];
+  /** Only for a source whose exit cannot be copied: the clone's proxy; null for none. */
+  proxy?: Proxy | Record<string, any> | null;
+  /** Only for a source whose exit cannot be copied: a saved proxy. */
+  proxyId?: string;
   idempotencyKey?: string;
 }
 
@@ -3426,12 +3510,51 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     });
   }
 
-  /** GET /v1/profiles: the workspace's saved profiles, newest first. Deleted ones only with `includeDeleted`. */
-  async listProfiles(opts: { includeDeleted?: boolean; limit?: number; status?: string } = {}): Promise<Profile[]> {
+  /** GET /v1/profiles: the workspace's saved profiles, newest first. Deleted ones only with `includeDeleted`; `tag`, `favorite` and `limit` narrow the list. */
+  async listProfiles(opts: ListProfilesOptions = {}): Promise<Profile[]> {
     const r = await this.request<{ agents?: Profile[] }>("GET", "/v1/profiles", {
-      query: { limit: opts.limit, include_deleted: opts.includeDeleted ? "true" : undefined, status: opts.status },
+      query: {
+        limit: opts.limit, include_deleted: opts.includeDeleted ? "true" : undefined, status: opts.status,
+        tag: opts.tag, favorite: opts.favorite == null ? undefined : String(opts.favorite),
+      },
     });
     return r.agents || [];
+  }
+
+  /** GET /v1/profiles/tags: every tag on an existing saved profile, with how many profiles carry it, sorted by tag. */
+  async profileTags(): Promise<ProfileTag[]> {
+    const r = await this.request<{ tags?: ProfileTag[] }>("GET", "/v1/profiles/tags");
+    return r.tags || [];
+  }
+
+  /**
+   * POST /v1/profiles/bulk: one action on 1 to 50 saved profiles. `tag` and
+   * `untag` need `tags`. One result per id, in the order sent: a failure on
+   * one id does not throw, check `ok`. There is no bulk open.
+   */
+  async bulkProfiles(ids: string[], action: ProfileBulkAction, opts: { tags?: string[] } = {}): Promise<ProfileBulkResult[]> {
+    const body: Record<string, any> = { ids, action };
+    if (opts.tags !== undefined) body.tags = opts.tags;
+    const r = await this.request<{ results?: ProfileBulkResult[] }>("POST", "/v1/profiles/bulk", { body });
+    return r.results || [];
+  }
+
+  /**
+   * POST /v1/profiles/{id}/clone: a new saved profile with the settings of
+   * another (new fingerprint; no cookies or notes), with its first browser
+   * open. Charged like createProfile() (10 credits). A source whose exit
+   * cannot be copied is a ProfileError PROXY_NOT_COPYABLE unless you pass
+   * `proxy` (null for none) or `proxyId`.
+   */
+  async cloneProfile(profileId: string, opts: CloneProfileOptions = {}): Promise<Profile> {
+    const body: Record<string, any> = {};
+    if (opts.name !== undefined) body.name = opts.name;
+    if (opts.tags !== undefined) body.tags = opts.tags;
+    if (opts.proxy !== undefined) body.proxy = opts.proxy;
+    if (opts.proxyId !== undefined) body.proxy_id = opts.proxyId;
+    return this.request("POST", `/v1/profiles/${encodeURIComponent(profileId)}/clone`, {
+      body, extraHeaders: opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : undefined,
+    });
   }
 
   /** GET /v1/profiles/{id}. A temporary browser's id is a NotFoundError. */
@@ -3439,11 +3562,26 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     return this.request("GET", `/v1/profiles/${encodeURIComponent(profileId)}`);
   }
 
-  /** PATCH /v1/profiles/{id}: set `name`, `notes` or both; a field left out stays, an empty string clears it. Free. */
-  async updateProfile(profileId: string, opts: { name?: string; notes?: string }): Promise<Profile> {
-    const body: Record<string, string> = {};
+  /**
+   * PATCH /v1/profiles/{id}: set any of `name`, `notes`, `tags` (replaces the
+   * list; [] clears it) and `favorite`; a field left out stays, an empty string
+   * clears name or notes. Free.
+   *
+   * Change location: `proxy` ({ network: "residential", country: "de" }, your
+   * own proxy, or null for no proxy), `proxyId` (a saved proxy) or `country`
+   * alone. Only while no browser is open (else ProfileError SESSION_OPEN:
+   * closeProfile() first); it applies from the next openProfile(). The answer's
+   * `exit_setting` shows the new choice.
+   */
+  async updateProfile(profileId: string, opts: UpdateProfileOptions): Promise<Profile> {
+    const body: Record<string, any> = {};
     if (opts.name !== undefined) body.name = opts.name;
     if (opts.notes !== undefined) body.notes = opts.notes;
+    if (opts.tags !== undefined) body.tags = opts.tags;
+    if (opts.favorite !== undefined) body.favorite = opts.favorite;
+    if (opts.proxy !== undefined) body.proxy = opts.proxy;
+    if (opts.proxyId !== undefined) body.proxy_id = opts.proxyId;
+    if (opts.country !== undefined) body.country = opts.country;
     return this.request("PATCH", `/v1/profiles/${encodeURIComponent(profileId)}`, { body });
   }
 
@@ -3452,7 +3590,14 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     await this.request("DELETE", `/v1/profiles/${encodeURIComponent(profileId)}`);
   }
 
-  /** POST /v1/profiles/{id}/sessions: open a browser on the profile, with its cookies. Charged per started hour. */
+  /**
+   * POST /v1/profiles/{id}/sessions: open a browser on the profile, with its
+   * cookies. $0.10 an hour, billed per minute; unused time is refunded when
+   * it closes. If a browser is already open on the profile, this returns that
+   * browser as it is (cost_usd "0.000") and charges nothing; `restart: true`
+   * closes it and opens (and pays for) a new one. While a location change is
+   * applied: ProfileError EXIT_CHANGING, retry in a few seconds.
+   */
   async openProfile(profileId: string, opts: OpenProfileOptions = {}): Promise<Profile> {
     const body: Record<string, any> = {};
     if (opts.startUrl != null) body.initial_url = opts.startUrl;
@@ -3460,6 +3605,7 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     if (opts.ttl != null) body.ttl = opts.ttl;
     if (opts.untilStopped) body.until_stopped = true;
     if (opts.idleTimeout != null) body.idle_timeout = opts.idleTimeout;
+    if (opts.restart) body.restart = true;
     return this.request("POST", `/v1/profiles/${encodeURIComponent(profileId)}/sessions`, {
       body, extraHeaders: opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : undefined,
     });
