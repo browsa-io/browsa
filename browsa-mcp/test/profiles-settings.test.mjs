@@ -1,7 +1,10 @@
-// Profiles group, 0.13.0: settings on update_profile, timezone and languages, startup,
+// Profiles group, 0.13.0 (delete_extension and zip_path in 0.13.1): settings on update_profile, timezone and languages, startup,
 // cookies export and import, extensions.
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { startMockApi, startMcp } from "./helpers.mjs";
 
 const wrap = (m) => {
@@ -23,6 +26,8 @@ const routes = {
   "POST /v1/profiles/agt_p1/cookies": () => ({ imported: 1, skipped: [{ index: 1, name: "old", reason: "expired" }] }),
   "GET /v1/extensions": () => ({ extensions: [{ id: "e1", name: "uBlock", version: "1" }] }),
   "POST /v1/extensions": () => [201, { id: "e2", name: "Added" }],
+  "DELETE /v1/extensions/e2": () => ({}),
+  "DELETE /v1/extensions/gone": () => [404, { code: "EXTENSION_NOT_FOUND", error: "no such extension" }],
 };
 
 describe("profiles group, settings, cookies and extensions", () => {
@@ -37,7 +42,7 @@ describe("profiles group, settings, cookies and extensions", () => {
   test("the four new tools are listed and annotated", async () => {
     const { result } = await mcp.rpc("tools/list", {});
     const by = Object.fromEntries(result.tools.map((t) => [t.name, t.annotations]));
-    for (const n of ["profile_cookies", "import_profile_cookies", "list_extensions", "add_extension"]) assert.ok(by[n], n);
+    for (const n of ["profile_cookies", "import_profile_cookies", "list_extensions", "add_extension", "delete_extension"]) assert.ok(by[n], n);
     assert.equal(by.profile_cookies.readOnlyHint, true);
     assert.equal(by.import_profile_cookies.readOnlyHint, false);
     assert.equal(by.list_extensions.readOnlyHint, true);
@@ -97,5 +102,35 @@ describe("profiles group, settings, cookies and extensions", () => {
     assert.equal(a.body.id, "e2");
     assert.deepEqual(api.last("/v1/extensions").body, { store_url: "https://chromewebstore.google.com/detail/x/abc" });
     assert.equal((await mcp.call("add_extension", {})).isError, true);
+  });
+
+  test("add_extension from a zip, and its errors", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ext-"));
+    try {
+      const zip = join(dir, "dark.zip");
+      writeFileSync(zip, Buffer.from("PK\x03\x04 test zip"));
+      const a = await mcp.call("add_extension", { zip_path: zip });
+      assert.equal(a.body.id, "e2");
+      const call = api.last("/v1/extensions");
+      assert.match(call.headers["content-type"], /^multipart\/form-data; boundary=/);
+      assert.match(String(call.body), /name="file"; filename="dark\.zip"/);
+      assert.equal((await mcp.call("add_extension", { zip_path: join(dir, "missing.zip") })).isError, true);
+      const txt = join(dir, "a.txt"); writeFileSync(txt, "x");
+      assert.match((await mcp.call("add_extension", { zip_path: txt })).text, /\.zip/);
+      const empty = join(dir, "e.zip"); writeFileSync(empty, "");
+      assert.equal((await mcp.call("add_extension", { zip_path: empty })).isError, true);
+      const big = join(dir, "big.zip"); writeFileSync(big, Buffer.alloc(20 * 1024 * 1024 + 1));
+      assert.match((await mcp.call("add_extension", { zip_path: big })).text, /20 MB/);
+      assert.equal((await mcp.call("add_extension", { zip_path: zip, store_url: "https://x" })).isError, true);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test("delete_extension", async () => {
+    const r = await mcp.call("delete_extension", { extension_id: "e2" });
+    assert.deepEqual(r.body, { deleted: "e2" });
+    assert.equal((await mcp.call("delete_extension", {})).isError, true);
+    const nf = await mcp.call("delete_extension", { extension_id: "gone" });
+    assert.equal(nf.isError, true);
+    assert.match(nf.text, /no such extension/);
   });
 });

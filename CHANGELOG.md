@@ -2,6 +2,10 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.13.1 (`@browsa/mcp`), 2026-12-03
+
+- `@browsa/mcp`: new `delete_extension` tool (by id) in the `profiles` group, and `add_extension` takes `zip_path`, a local `.zip` of up to 20 MB, as an alternative to `store_url`. The `profiles` group now has fourteen tools (`BROWSA_MCP_TOOLS=all` lists 51). The default ten tools are unchanged.
+
 ## 0.12.0 (npm `browsa` and PyPI `browsa`), 0.13.0 (`@browsa/mcp`), 2026-12-03
 
 No breaking change. Every existing method, tool, command and name works as before. Saved profiles gain editable settings, timezone and languages, reopening the last tabs, cookies and extensions. All are free of charge.

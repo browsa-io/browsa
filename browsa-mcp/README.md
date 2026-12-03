@@ -214,7 +214,7 @@ Everything else from 0.5 is in groups you turn on with `BROWSA_MCP_TOOLS` (comma
 | `cdp` | `start_browser`, `stop_browser` (a CDP address, to drive the browser from your own code) |
 | `captcha_page` | `detect_captcha`, `solve_captcha_on_page`, `captcha_allowance`: captcha solving for a browser of your own, [below](#captchas-in-your-own-browser) |
 | `captcha` | `solve_captcha_task` (Browsa's captcha API, for pages outside a Browsa browser; the answer says what the solve cost), `list_captcha_types` (every type with its parameters, price and measured pass rate), `report_captcha_result` (tell Browsa whether the site took a solution; an incorrect report refunds that solve once, within limits: within 15 minutes of the solve, and a capped share of the workspace's solves of the last 24 hours. The answer's `refunded` says whether it did) |
-| `profiles` | `list_profiles`, `create_profile`, `open_profile`, `close_profile`, `update_profile`, `delete_profile`, `profile_runs`, `clone_profile`, `bulk_profiles`, `profile_cookies`, `import_profile_cookies`, `list_extensions`, `add_extension`: [saved profiles](#saved-profiles) |
+| `profiles` | `list_profiles`, `create_profile`, `open_profile`, `close_profile`, `update_profile`, `delete_profile`, `profile_runs`, `clone_profile`, `bulk_profiles`, `profile_cookies`, `import_profile_cookies`, `list_extensions`, `add_extension`, `delete_extension`: [saved profiles](#saved-profiles) |
 | `admin` | `credits`, `list_browsers`, `list_identities`, `proxy_network`, `list_llm_keys`, `list_models` |
 | `all` | every group |
 
@@ -226,7 +226,7 @@ A tool name works too (`BROWSA_MCP_TOOLS=run_task,credits`). A leading `-` takes
 
 ### Saved profiles
 
-A saved profile is a browser that keeps its cookies, logins and fingerprint between sessions: log in once, and every later browser on it starts logged in. The thirteen tools are in the `profiles` group, so they are not in the default ten (`BROWSA_MCP_TOOLS=profiles`).
+A saved profile is a browser that keeps its cookies, logins and fingerprint between sessions: log in once, and every later browser on it starts logged in. The fourteen tools are in the `profiles` group, so they are not in the default ten (`BROWSA_MCP_TOOLS=profiles`).
 
 | Tool | Does |
 |---|---|
@@ -240,7 +240,8 @@ A saved profile is a browser that keeps its cookies, logins and fingerprint betw
 | `profile_cookies` | The cookies of its open browser (`domain` filters); needs an open browser |
 | `import_profile_cookies` | Set cookies in its open browser from `cookies` (a list) or `netscape` (cookies.txt text); skipped ones are listed with a reason |
 | `list_extensions` | The workspace's extension library |
-| `add_extension` | Add one from a Chrome Web Store address (`store_url`); attach it with `update_profile` (`extensions`, up to 5). Sites that look for extensions can see it |
+| `add_extension` | Add one from a Chrome Web Store address (`store_url`) or a local `.zip` (`zip_path`, up to 20 MB); attach it with `update_profile` (`extensions`, up to 5). Sites that look for extensions can see it |
+| `delete_extension` | Delete one from the library by `extension_id`; it leaves every profile it was on |
 | `delete_profile` | Delete it for good, with its cookies |
 | `profile_runs` | Its browser sessions, newest first, with `cost_usd` |
 

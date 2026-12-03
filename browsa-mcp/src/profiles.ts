@@ -2,13 +2,15 @@
 // logins and fingerprint between browsers. They call /v1/profiles directly.
 // list_identities (admin group) is the older name for list_profiles and stays.
 
-import { apiDelete, apiGet, apiPatch, apiPost, BrowsaError } from "./api.js";
+import { readFile, stat } from "node:fs/promises";
+import { basename } from "node:path";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPostFile, BrowsaError } from "./api.js";
 
 const ID = { type: "string", description: "The profile id (agt_..., from list_profiles or create_profile)." } as const;
 
 export const PROFILE_TOOLS = [
   "list_profiles", "create_profile", "open_profile", "close_profile", "update_profile", "delete_profile", "profile_runs",
-  "clone_profile", "bulk_profiles", "profile_cookies", "import_profile_cookies", "list_extensions", "add_extension",
+  "clone_profile", "bulk_profiles", "profile_cookies", "import_profile_cookies", "list_extensions", "add_extension", "delete_extension",
 ];
 
 const TIMEZONE = {
@@ -242,13 +244,20 @@ export const profileTools = [
   {
     name: "add_extension",
     description:
-      "Add a Chrome extension to the workspace library from a Chrome Web Store address. At most 20. Attach it to a profile with update_profile (extensions); " +
+      "Add a Chrome extension to the workspace library, from a Chrome Web Store address (store_url) or a local .zip file (zip_path, at most 20 MB). At most 20. Attach it with update_profile (extensions); " +
       "it loads at the next open_profile. Sites that look for extensions can see it, and it may open its own welcome tab when the browser starts. Free.",
     inputSchema: {
       type: "object",
-      required: ["store_url"],
-      properties: { store_url: { type: "string", description: "The extension's Chrome Web Store address (.../detail/<name>/<id>)." } },
+      properties: {
+        store_url: { type: "string", description: "The extension's Chrome Web Store address (.../detail/<name>/<id>)." },
+        zip_path: { type: "string", description: "Path of a .zip of the extension on this machine. Use this or store_url." },
+      },
     },
+  },
+  {
+    name: "delete_extension",
+    description: "Delete an extension from the workspace library by id (from list_extensions). It leaves every profile it was on. Free.",
+    inputSchema: { type: "object", required: ["extension_id"], properties: { extension_id: { type: "string", description: "The extension id from list_extensions." } } },
   },
 ];
 
@@ -260,6 +269,7 @@ function fail(message: string, extra?: Record<string, unknown>) {
   return { isError: true, content: [{ type: "text" as const, text: JSON.stringify(extra ? { error: message, ...extra } : { error: message }, null, 2) }] };
 }
 
+const MAX_EXTENSION_ZIP = 20 * 1024 * 1024;
 const seg = (id: unknown) => encodeURIComponent(String(id));
 
 function profileView(a: any) {
@@ -297,7 +307,7 @@ function browserView(a: any) {
 
 export async function callProfiles(name: string, args: Record<string, any>) {
   try {
-    if (!["list_profiles", "create_profile", "bulk_profiles", "list_extensions", "add_extension"].includes(name) && !args.profile_id) return fail("profile_id is required");
+    if (!["list_profiles", "create_profile", "bulk_profiles", "list_extensions", "add_extension", "delete_extension"].includes(name) && !args.profile_id) return fail("profile_id is required");
     switch (name) {
       case "list_profiles": {
         const q = new URLSearchParams();
@@ -383,8 +393,30 @@ export async function callProfiles(name: string, args: Record<string, any>) {
         return ok({ extensions: r?.extensions ?? [] });
       }
       case "add_extension": {
-        if (typeof args.store_url !== "string" || !args.store_url) return fail("store_url is required");
-        return ok(await apiPost("/v1/extensions", { store_url: args.store_url }));
+        const hasUrl = typeof args.store_url === "string" && args.store_url !== "";
+        const hasZip = typeof args.zip_path === "string" && args.zip_path !== "";
+        if (hasUrl === hasZip) return fail("send store_url or zip_path, not both and not neither");
+        if (hasUrl) return ok(await apiPost("/v1/extensions", { store_url: args.store_url }));
+        const path = args.zip_path as string;
+        if (!path.toLowerCase().endsWith(".zip")) return fail("zip_path must be a .zip file");
+        let size: number;
+        try {
+          const st = await stat(path);
+          if (!st.isFile()) return fail(`zip_path is not a file: ${path}`);
+          size = st.size;
+        } catch {
+          return fail(`cannot read zip_path: ${path}`);
+        }
+        if (size === 0) return fail("the zip file is empty");
+        if (size > MAX_EXTENSION_ZIP) return fail("an extension file is at most 20 MB");
+        let data: Uint8Array;
+        try { data = await readFile(path); } catch { return fail(`cannot read zip_path: ${path}`); }
+        return ok(await apiPostFile("/v1/extensions", "file", data, basename(path)));
+      }
+      case "delete_extension": {
+        if (typeof args.extension_id !== "string" || !args.extension_id) return fail("extension_id is required");
+        await apiDelete(`/v1/extensions/${seg(args.extension_id)}`);
+        return ok({ deleted: args.extension_id });
       }
       case "delete_profile":
         await apiDelete(`/v1/profiles/${seg(args.profile_id)}`);

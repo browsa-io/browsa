@@ -85,6 +85,7 @@ export const ANNOTATIONS: Record<string, ToolAnnotations> = {
   import_profile_cookies: write("Set cookies in a profile"),
   list_extensions: read("List extensions"),
   add_extension: write("Add an extension"),
+  delete_extension: destructive("Delete an extension", { idempotentHint: true }),
   proxy_network: read("Proxy network"),
   list_llm_keys: read("List saved LLM keys"),
   list_models: read("List models"),

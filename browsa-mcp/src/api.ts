@@ -37,6 +37,15 @@ export async function apiPost(path: string, payload: unknown, timeoutMs = 90_000
   }), { idempotent: false }));
 }
 
+// A multipart POST (one file). Content-Type is left to fetch, which adds the boundary.
+export async function apiPostFile(path: string, field: string, data: Uint8Array, filename: string, timeoutMs = 120_000): Promise<any> {
+  return parse(await fetchRetry(`${BASE_URL}${path}`, () => {
+    const form = new FormData();
+    form.append(field, new Blob([data]), filename);
+    return { method: "POST", headers: headers(false), body: form, signal: AbortSignal.timeout(timeoutMs) };
+  }, { idempotent: false }));
+}
+
 export async function apiPatch(path: string, payload: unknown, timeoutMs = 30_000): Promise<any> {
   return parse(await fetchRetry(`${BASE_URL}${path}`, () => ({
     method: "PATCH", headers: headers(true), body: JSON.stringify(payload ?? {}), signal: AbortSignal.timeout(timeoutMs),
