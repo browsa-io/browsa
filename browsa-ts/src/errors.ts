@@ -37,7 +37,7 @@ export class NotFoundError extends BrowsaError { constructor(...a: ConstructorPa
 export class TimeoutError extends BrowsaError { constructor(...a: ConstructorParameters<typeof BrowsaError>) { super(...a); this.name = "TimeoutError"; } }
 
 /** Codes of the saved-profile conflicts, see ProfileError. */
-export const PROFILE_ERROR_CODES = ["SESSION_OPEN", "EXIT_CHANGING", "PROXY_NOT_COPYABLE", "NOT_A_SAVED_PROFILE", "NO_OPEN_SESSION", "SETTING_FIXED", "EXTENSION_NOT_FOUND", "EXTENSION_LIMIT"] as const;
+export const PROFILE_ERROR_CODES = ["SESSION_OPEN", "EXIT_CHANGING", "PROXY_NOT_COPYABLE", "NOT_A_SAVED_PROFILE", "NO_OPEN_SESSION", "SETTING_FIXED", "EXTENSION_NOT_FOUND", "EXTENSION_LIMIT", "PROFILE_IN_USE"] as const;
 export type ProfileErrorCode = typeof PROFILE_ERROR_CODES[number];
 /**
  * A saved-profile conflict. `code` is one of:
@@ -49,6 +49,8 @@ export type ProfileErrorCode = typeof PROFILE_ERROR_CODES[number];
  * - `SETTING_FIXED` (400): updateProfile() was asked to change `osType`; it is fixed at creation.
  * - `EXTENSION_NOT_FOUND` (400): an id in `extensions` is not in the library.
  * - `EXTENSION_LIMIT` (400): the library is full (20).
+ * - `PROFILE_IN_USE` (409): another automated job (a task, a robot row or a scrape/extract/auto on the profile) is using it.
+ *   One automated job per profile at a time; nothing is charged. Retry when the other run ends.
  * It is an APIError, so `instanceof APIError` still matches.
  */
 export class ProfileError extends APIError { constructor(...a: ConstructorParameters<typeof BrowsaError>) { super(...a); this.name = "ProfileError"; } }

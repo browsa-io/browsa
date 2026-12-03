@@ -81,13 +81,16 @@ class ProfileError(APIError):
       ``os_type``; it is fixed at creation.
     - ``EXTENSION_NOT_FOUND`` (400): an id in ``extensions`` is not in the library.
     - ``EXTENSION_LIMIT`` (400): the extension library is full (20).
+    - ``PROFILE_IN_USE`` (409): another automated job (a task, a robot row or a
+      scrape / extract / auto on the profile) is using it. One automated job
+      per profile at a time; nothing is charged. Retry when the other run ends.
 
     It is an APIError, so ``except APIError`` still catches it."""
 
 
 PROFILE_ERROR_CODES = (
     "SESSION_OPEN", "EXIT_CHANGING", "PROXY_NOT_COPYABLE", "NOT_A_SAVED_PROFILE", "NO_OPEN_SESSION",
-    "SETTING_FIXED", "EXTENSION_NOT_FOUND", "EXTENSION_LIMIT",
+    "SETTING_FIXED", "EXTENSION_NOT_FOUND", "EXTENSION_LIMIT", "PROFILE_IN_USE",
 )
 
 

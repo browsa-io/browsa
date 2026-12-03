@@ -132,7 +132,7 @@ Then ask: *"Open books.toscrape.com and list the first five titles with their pr
 
 ## Tools
 
-Ten tools are on by default. Their definitions are about 1.86k tokens in total. Every tool carries MCP annotations (a title, `readOnlyHint`, `destructiveHint`), so a client can tell a read from an action before it asks you: see [Annotations](#annotations).
+Ten tools are on by default. Their definitions are about 1.94k tokens in total. Every tool carries MCP annotations (a title, `readOnlyHint`, `destructiveHint`), so a client can tell a read from an action before it asks you: see [Annotations](#annotations).
 
 | Tool | What it does |
 |---|---|
@@ -230,7 +230,7 @@ A saved profile is a browser that keeps its cookies, logins and fingerprint betw
 
 | Tool | Does |
 |---|---|
-| `list_profiles` | Saved profiles: `profile_id`, `name`, `notes`, `tags`, `favorite`, `exit_setting`, `status`, `open_session`. Filters: `tag`, `favorite`, `include_deleted`, `limit` |
+| `list_profiles` | Saved profiles: `profile_id`, `name`, `notes`, `tags`, `favorite`, `exit_setting`, `status`, `open_session` (with `started_by`: what started it), and when the API sends them `state` (`open`, `closed`, `deleted`), the saved-data size (`storage_bytes`, `storage_measured_at`, `storage_included_bytes`, `storage_extra_usd_per_30d`, `storage_over_limit`) and `used_by`. Filters: `tag`, `favorite`, `include_deleted`, `limit` |
 | `create_profile` | Create one (`name`, `notes`, `tags`, `favorite`, `country`, `os_type`, `captcha`, `proxy`, `timezone`, `languages`, `startup`, `extensions`) and open its first browser; charged on creation and every 30 days |
 | `open_profile` | Open a browser on it (`start_url`, `ttl`, `idle_timeout`, `country`, `restart`); returns `cdp_http`, `cdp_url`, `live_url`. A browser on a saved profile is $0.10 an hour, billed per minute; unused time is refunded when it closes. If one is already open, that browser is returned and nothing is charged (`restart: true` opens a new one) |
 | `close_profile` | Stop its open browser and save the cookies; the profile stays |
@@ -245,7 +245,16 @@ A saved profile is a browser that keeps its cookies, logins and fingerprint betw
 | `delete_profile` | Delete it for good, with its cookies |
 | `profile_runs` | Its browser sessions, newest first, with `cost_usd` |
 
-Errors keep the API's `code`: `SESSION_OPEN` (close the browser first), `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE`, `NOT_A_SAVED_PROFILE`, `NO_OPEN_SESSION`, `SETTING_FIXED`, `EXTENSION_NOT_FOUND`, `EXTENSION_LIMIT`. A timezone or language that does not match the exit country can look unusual to a site; leave them on automatic unless you need them. `list_identities` (admin group) is the older name for `list_profiles` and keeps working. Pass a profile's id to `run_task` or `start_browser` as `profile_id` to run on it.
+Errors keep the API's `code`: `SESSION_OPEN` (close the browser first), `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE`, `NOT_A_SAVED_PROFILE`, `NO_OPEN_SESSION`, `SETTING_FIXED`, `EXTENSION_NOT_FOUND`, `EXTENSION_LIMIT`, `PROFILE_IN_USE`. A timezone or language that does not match the exit country can look unusual to a site; leave them on automatic unless you need them. `list_identities` (admin group) is the older name for `list_profiles` and keeps working. Pass a profile's id to `run_task` or `start_browser` as `profile_id` to run on it.
+
+### Use a profile for a job
+
+One automated job runs on a saved profile at a time: a task, a robot row or a page read. A second one is refused with `PROFILE_IN_USE` (409, nothing charged) and the tool answers with a plain sentence: wait for the other run to finish and try again.
+
+- `fetch_page` takes `profile`: the page is read in that profile's own browser, with its cookies. The default country is not sent with a profile, because the profile has its own location.
+- `run_task` takes `profile_id`. A task on a closed profile opens its browser and closes it when the task ends (billed per minute); `keep_open` keeps it open; a profile that was already open is reused and left open.
+- `create_schedule` (in `schedules`) takes `profile_id`: every run uses the profile, and a run that finds it busy is skipped until the next one.
+- A robot (`list_robots` shows its `profile_id`) needs its profile closed when a run starts. With a browser open on it, the row fails with `profile_in_use` and is not charged. Robots are created in the dashboard or with the API.
 
 ### What the tool list costs
 
@@ -253,19 +262,19 @@ The tool definitions a client loads before the first message, per setting. Token
 
 | Tools listed | `BROWSA_MCP_TOOLS` | Tools | Tokens (chars / 4) |
 |---|---|---|---|
-| default | (unset) | 10 | 1,903 |
+| default | (unset) | 10 | 1,936 |
 | the captcha tools for your own browser | `captcha_page,-core` | 3 | 603 |
 | the captcha API tools | `captcha,-core` | 3 | 765 |
-| `tasks` | `tasks,-core` | 5 | 1,598 |
-| `robots` | `robots,-core` | 3 | 496 |
-| `schedules` | `schedules,-core` | 2 | 505 |
+| `tasks` | `tasks,-core` | 5 | 1,611 |
+| `robots` | `robots,-core` | 3 | 549 |
+| `schedules` | `schedules,-core` | 2 | 539 |
 | `webhooks` | `webhooks,-core` | 3 | 281 |
 | `cdp` | `cdp,-core` | 2 | 795 |
-| `profiles` | `profiles,-core` | 13 | 3,546 |
+| `profiles` | `profiles,-core` | 14 | 3,690 |
 | `admin` | `admin,-core` | 6 | 640 |
-| everything | `all` | 50 | 11,126 |
+| everything | `all` | 51 | 11,404 |
 
-A group adds its row to the default's 1,903. Prompts are fetched only when picked and add nothing. The annotations are about 200 of the default's tokens (0.8.0 listed the same nine tools in 1,244).
+A group adds its row to the default's 1,936. Prompts are fetched only when picked and add nothing. The annotations are about 200 of the default's tokens (0.8.0 listed the same nine tools in 1,244).
 
 ### Annotations
 
@@ -345,6 +354,10 @@ Built-in prompts, listed only when their tools are on: **solve_captcha_on_my_pag
 - No telemetry: no analytics, usage pings or update checks. The one request no tool asked for is a `GET` of the public captcha type list at startup, with no key and no parameters, and only when a `captcha_page` tool is listed (`BROWSA_CAPTCHA_CATALOGUE=bundled` stops it).
 
 The full table is in [SECURITY.md](./SECURITY.md).
+
+## Upgrading to 0.14
+
+Nothing to change. 0.14.0 adds the optional `profile` on `fetch_page` and `profile_id` on `create_schedule`, shows `profile_id` in `list_robots`, and shows the profile's size, `state` and `used_by` when the API sends them. `PROFILE_IN_USE` gets a plain tool error. The default ten tools grow by about 33 tokens (the table above).
 
 ## Upgrading from 0.8
 

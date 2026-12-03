@@ -6,7 +6,7 @@ import { Client } from "browsa";
 import { apiGet, apiPost, BrowsaError } from "./api.js";
 import { captchaCall, runCaptchaTask } from "./captcha/client.js";
 import { chargedCredits, guardedSolve, priceOf } from "./captcha/tools.js";
-import { API_KEY, BASE_URL, BASE_URL_SET, USER_AGENT } from "./config.js";
+import { API_KEY, BASE_URL, BASE_URL_SET, PROFILE_IN_USE_TEXT, USER_AGENT } from "./config.js";
 
 // Unset by default: with a saved key the server picks the model for the
 // key's provider. A per-task key (llm_api_key) needs a model, so it gets
@@ -96,7 +96,7 @@ export const legacyTools = [
           type: "string",
           description:
             "Id of a saved profile (agt_..., from list_identities). If set, reuses that browser " +
-            "profile (cookies, history, fingerprint stay sticky). Omit for a fresh burner.",
+            "profile (cookies, history, fingerprint stay sticky). One job per profile at a time (409 PROFILE_IN_USE). Omit for a fresh burner.",
         },
         secret_ids: {
           type: "array",
@@ -322,6 +322,7 @@ export const legacyTools = [
         country: { type: "string", description: "2-letter egress country." },
         max_steps: { type: "integer", description: "Max agent steps per run." },
         initial_url: { type: "string", description: "Optional pre-navigation URL." },
+        profile_id: { type: "string", description: "Saved profile id: every run uses it. One job per profile at a time; a busy run is skipped." },
       },
     },
   },
@@ -361,7 +362,7 @@ export const legacyTools = [
       "List this workspace's robots: saved browser jobs over a recorded recipe, each with its input rows, " +
       "schedule, model/proxy/browser settings, health (pass rate, last failure) and last run. price_credits is " +
       "what one successful row costs (the recipe's price, the same as the agent task); failed rows are free. " +
-      "Robots are made at https://app.browsa.io (Robots) or with the API.",
+      "Robots are made at https://app.browsa.io (Robots) or with the API. A robot with a profile_id needs that saved profile closed (one job per profile).",
     inputSchema: {
       type: "object",
       properties: { limit: { type: "number", description: "At most this many robots (default 50)." } },
@@ -372,7 +373,8 @@ export const legacyTools = [
     description:
       "Run a robot over all its input rows (or the rows you pass, for this run only). Replays the recorded " +
       "recipe on Phantom with no model, so it is fast. Costs the robot's price_credits per successful row; " +
-      "failed rows are free. Returns the run; with wait_seconds it waits for the rows and returns them.",
+      "failed rows are free. Returns the run; with wait_seconds it waits for the rows and returns them. " +
+      "A robot on a saved profile needs it closed: with a browser open or another job on it, the row fails with profile_in_use, uncharged.",
     inputSchema: {
       type: "object",
       required: ["robot_id"],
@@ -688,7 +690,7 @@ function robotSummary(r: any) {
   const lr = r?.last_run;
   return {
     id: r?.id, name: r?.name, status: r?.status, paused_reason: r?.paused_reason ?? null,
-    recipe_id: r?.recipe_id ?? null, inputs_count: r?.inputs_count ?? (Array.isArray(r?.inputs) ? r.inputs.length : 0),
+    recipe_id: r?.recipe_id ?? null, profile_id: r?.profile_id ?? null, inputs_count: r?.inputs_count ?? (Array.isArray(r?.inputs) ? r.inputs.length : 0),
     price_credits: h.price_credits ?? null, pass_rate: h.pass_rate ?? null, last_failure: h.last_failure ?? null,
     schedule: s ? { interval_seconds: s.interval_seconds, at: s.at ?? null, tz: s.tz ?? null, next_run_at: s.next_run_at ?? null, enabled: s.enabled } : null,
     settings: r?.settings ?? { model: null, proxy: null, browser: null },
@@ -951,6 +953,8 @@ export async function callLegacy(name: string, args: Record<string, any>) {
             country: args.country ?? DEFAULT_COUNTRY,
             maxSteps: args.max_steps,
             initialUrl: args.initial_url,
+            // Sent as is (snake_case) and only when given.
+            profile_id: typeof args.profile_id === "string" && args.profile_id ? args.profile_id : undefined,
           }),
         );
         return ok({
@@ -998,6 +1002,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
     if (e instanceof BrowsaError) {
       const keyErr = choice ? llmKeyError(e, choice) : null;
       if (keyErr) return keyErr;
+      if (e.code === "PROFILE_IN_USE") return fail(`PROFILE_IN_USE: ${PROFILE_IN_USE_TEXT}`, { code: e.code, status: e.status, request_id: e.requestId });
       return fail(e.message, {
         code: e.code,
         status: e.status,

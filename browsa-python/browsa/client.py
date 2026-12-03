@@ -212,7 +212,12 @@ class Robots:
     ) -> Robot:
         """POST /v1/robots from a task run recorded with ``record_recipe=True``
         (``from_job_id``) or from a recipe (``recipe_id``). ``inputs``: one
-        dict per row, up to 500."""
+        dict per row, up to 500.
+
+        profile_id: run on a saved profile of this workspace. A robot run
+        needs the profile closed: with a browser open on it, or another
+        automated job using it, the row fails with ``profile_in_use`` and is
+        not charged."""
         body = {k: v for k, v in {
             "name": name, "from_job_id": from_job_id, "recipe_id": recipe_id,
             "description": description, "inputs": inputs, "schedule": schedule,
@@ -247,7 +252,9 @@ class Robots:
     ) -> Robot:
         """PATCH /v1/robots/:id. Only the fields you pass change. None clears
         ``schedule``, ``profile_id`` and ``settings`` (every part Auto, no
-        secrets). ``from_job_id`` re-records the robot.
+        secrets). ``from_job_id`` re-records the robot. ``profile_id`` is a
+        saved profile of this workspace; it must be closed when a run starts,
+        else the row fails with ``profile_in_use``.
 
         ``settings`` changes only the parts you pass: ``settings={"proxy":
         {"network": "residential"}}`` keeps the robot's model, browser and
@@ -666,6 +673,17 @@ class Client:
         MAX_CREDITS_REACHED and keeps its browser charge. At least 7 on a new
         browser (3 with profile_id), plus the hosted tier's credits_per_task
         (see models()) when ``llm`` is a hosted tier; at most 10000.
+
+        profile_id: run on this saved profile (its cookies, logins and
+        settings). A task on a closed profile opens its browser and closes it
+        when the task ends (cookies and tabs saved), billed per minute;
+        keep_browser or keep_open keeps that browser open. A profile that
+        was already open is reused and left open. One automated job per
+        profile at a time: while another task, robot row or page read uses
+        it, the call raises ProfileError PROFILE_IN_USE (409, nothing
+        charged); retry when the other run ends. On create_schedule the
+        schedule's runs use the profile (a run that finds it busy is skipped
+        until the next one).
 
         secrets: credentials the agent can type by name without the model
         reading them, as ``{"<domain>": {"<name>": "<value>"}}``, e.g.
@@ -1099,6 +1117,7 @@ class Client:
         proxy_id: Optional[str] = None,
         secret_ids: Optional[List[str]] = None,
         save_secrets: Optional[bool] = None,
+        profile_id: Optional[str] = None,
         **extra: Any,
     ) -> Schedule:
         """POST /v1/schedules — create a recurring task (interval 3600–2592000s).
@@ -1116,6 +1135,12 @@ class Client:
         resolved when the schedule is saved; each run reads the current
         value. save_secrets=False: runs do not save logins they create. See
         create_task().
+
+        profile_id: run every run on a saved profile, as on create_task()
+        (a closed profile's browser is opened for the run and closed when it
+        ends; a run that finds the profile in use is skipped and the
+        schedule runs again at its next time). The schedule's ``agent_id`` is
+        the profile.
         """
         body: dict = {"task": task, "framework": framework,
                       "interval_seconds": interval_seconds}
@@ -1126,7 +1151,7 @@ class Client:
             "initial_url": initial_url, "country": country,
             "os_type": os_type, "proxy": proxy, "proxy_id": proxy_id,
             "secret_ids": list(secret_ids) if secret_ids is not None else None,
-            "save_secrets": save_secrets, **extra,
+            "save_secrets": save_secrets, "profile_id": profile_id, **extra,
         }.items():
             if v is not None:
                 body[k] = v
@@ -1443,7 +1468,8 @@ class Client:
     def scrape(self, url: str, *, async_: bool = False,
                idempotency_key: Optional[str] = None,
                wait_until: Optional[str] = None, wait_for: Optional[str] = None,
-               wait_for_response: Optional[dict] = None, **opts: Any) -> dict:
+               wait_for_response: Optional[dict] = None,
+               profile_id: Optional[str] = None, **opts: Any) -> dict:
         """POST /v1/quick/scrape — fetch a URL and return rendered HTML +
         readable text + metadata. No LLM involved. ~5s typical. $0.003 a
         page, $0.012 a protected page; the answer has ``cost_usd`` (a string
@@ -1475,10 +1501,22 @@ class Client:
                     "stale_requests" (int): the count of requests still open
                     that the "stable" wait chose to ignore. Only present
                     for "stable".
+            profile_id: Optional. A saved profile's id (sent as ``agent_id``):
+                    the page is read in that profile's own Phantom browser,
+                    with its cookies, so a page behind a login the profile
+                    is signed in to can be read. Synchronous calls only: the
+                    API answers 400 with ``async_=True``, and on batch() and
+                    crawl(). ``proxy``, ``country`` and ``os`` conflict with
+                    the profile's own settings and are refused (400). One
+                    automated job per profile at a time: while another task,
+                    robot row or page read uses it, the call raises
+                    ProfileError PROFILE_IN_USE (409, nothing charged); retry
+                    when that run ends.
             **opts: country, wait_ms, screenshot, etc. — see API docs.
         """
         body = {"url": url}
         _put_waits(body, wait_until, wait_for, wait_for_response)
+        if profile_id is not None: body["agent_id"] = profile_id
         body.update(opts)
         path = "/v1/quick/scrape" + ("?async=true" if async_ else "")
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
@@ -1487,7 +1525,8 @@ class Client:
     def extract(self, url: str, *, schema: Any = None, prompt: Optional[str] = None,
                 async_: bool = False, idempotency_key: Optional[str] = None,
                 wait_until: Optional[str] = None, wait_for: Optional[str] = None,
-                wait_for_response: Optional[dict] = None, **opts: Any) -> dict:
+                wait_for_response: Optional[dict] = None,
+                profile_id: Optional[str] = None, **opts: Any) -> dict:
         """POST /v1/quick/extract — LLM-driven structured extraction. Returns
         JSON matching `schema` (or per `prompt`). Pass exactly one of
         `schema` or `prompt`; `schema` wins if both are supplied.
@@ -1495,10 +1534,18 @@ class Client:
         idempotency_key (Stripe-compatible) dedupes retries for 24h.
         wait_until, wait_for and wait_for_response work as in scrape() and
         add a ``ready`` dict to the response.
+
+        profile_id: read the page in a saved profile's own Phantom browser
+        (sent as ``agent_id``), as on scrape(). Synchronous only: the API
+        answers 400 with ``async_=True``. ``proxy``, ``country`` and ``os``
+        are refused with it (400). One automated job per profile at a time:
+        ProfileError PROFILE_IN_USE (409, nothing charged) while another run
+        uses it; retry when that run ends.
         """
         body: dict = {"url": url}
         if schema is not None: body["schema"] = schema
         if prompt is not None: body["prompt"] = prompt
+        if profile_id is not None: body["agent_id"] = profile_id
         _put_waits(body, wait_until, wait_for, wait_for_response)
         body.update(opts)
         path = "/v1/quick/extract" + ("?async=true" if async_ else "")
@@ -1841,6 +1888,7 @@ class Client:
              country: Optional[str] = None, llm_key_id: Optional[str] = None,
              secret_ids: Optional[List[str]] = None,
              save_secrets: Optional[bool] = None,
+             profile_id: Optional[str] = None,
              **opts: Any) -> dict:
         """POST /v1/auto — smart-router. Same body as create_task but the
         platform inspects the task wording:
@@ -1857,6 +1905,12 @@ class Client:
 
         secret_ids / save_secrets: as on create_task(). A task that names a
         secret always runs as an agent task, never the plain fetch.
+
+        profile_id: run on a saved profile (sent as ``agent_id``), as on
+        create_task(): a closed profile's browser is opened for the run and
+        closed after it; ProfileError PROFILE_IN_USE (409, nothing charged)
+        while another automated job uses the profile. Synchronous only;
+        ``country`` conflicts with the profile's own settings.
         """
         body: dict = {"task": task}
         if llm is not None: body["llm"] = llm
@@ -1869,6 +1923,7 @@ class Client:
         if country is not None: body["country"] = country
         if secret_ids is not None: body["secret_ids"] = list(secret_ids)
         if save_secrets is not None: body["save_secrets"] = save_secrets
+        if profile_id is not None: body["agent_id"] = profile_id
         body.update(opts)
         return self._t.request("POST", "/v1/auto", body=body, timeout=120.0)
 
@@ -2243,11 +2298,15 @@ class Client:
         cookie export) or the text of a cookies.txt file (Netscape format) as a
         string. Cookies that can't be used are listed in ``skipped``; the
         others are set: ``{"imported": n, "skipped": [{"index", "name",
-        "reason"}]}``. At most 5000 cookies and 4 MB. Needs an open browser
-        (ProfileError NO_OPEN_SESSION)."""
+        "reason"}]}``; an ``adjusted`` list is added when the API reports one.
+        At most 5000 cookies and 4 MB. Needs an open browser (ProfileError
+        NO_OPEN_SESSION)."""
         body = {"format": "netscape", "text": cookies} if isinstance(cookies, str) else {"cookies": cookies}
         r = self._t.request("POST", f"/v1/profiles/{_q(profile_id)}/cookies", body=body) or {}
-        return {"imported": r.get("imported", 0), "skipped": r.get("skipped") or []}
+        out = {"imported": r.get("imported", 0), "skipped": r.get("skipped") or []}
+        if "adjusted" in r:
+            out["adjusted"] = r["adjusted"]
+        return out
 
     def list_extensions(self) -> list[dict]:
         """GET /v1/extensions: the workspace's extension library (at most 20)."""

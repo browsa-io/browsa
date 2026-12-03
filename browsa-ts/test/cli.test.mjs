@@ -294,4 +294,7 @@ test("help lists the fetch and browser commands", async () => {
   assert.match(stdout, /browsa fetch <url>/);
   assert.match(stdout, /browsa browser act <id>/);
   assert.doesNotMatch(stdout, /Chromium/);
+  // A saved profile's id is agt_..., not a uuid (QA P3-13).
+  assert.match(stdout, /--profile-id <profile id>/);
+  assert.doesNotMatch(stdout, /--profile-id <uuid>/);
 });

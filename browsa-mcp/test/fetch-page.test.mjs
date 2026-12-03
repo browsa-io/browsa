@@ -29,7 +29,7 @@ describe("fetch_page", () => {
   test("listed with the wait inputs, annotated, no em dash", async () => {
     const t = (await mcp.tools()).find((x) => x.name === "fetch_page");
     assert.deepEqual(t.inputSchema.required, ["url"]);
-    assert.deepEqual(Object.keys(t.inputSchema.properties), ["url", "format", "wait_ms", "wait_until", "wait_for", "wait_for_response", "max_chars"]);
+    assert.deepEqual(Object.keys(t.inputSchema.properties), ["url", "format", "wait_ms", "wait_until", "wait_for", "wait_for_response", "profile", "max_chars"]);
     assert.deepEqual(t.inputSchema.properties.wait_until.enum, ["fixed", "load", "stable", "networkidle"]);
     assert.match(t.description, /untrusted/);
     assert.match(t.description, /missing after a normal fetch/);

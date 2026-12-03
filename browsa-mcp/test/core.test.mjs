@@ -108,7 +108,7 @@ function routes() {
 }
 
 describe("core tools: catalog", () => {
-  test("ten tools by default, schemas within 1.9k tokens (chars / 4)", async () => {
+  test("ten tools by default, schemas within 1.95k tokens (chars / 4)", async () => {
     const mcp = await startMcp(undefined).init();
     try {
       const tools = await mcp.tools();
@@ -124,7 +124,7 @@ describe("core tools: catalog", () => {
       }
       const tokens = Math.ceil(total / 4);
       console.log("schema tokens:", JSON.stringify(sizes), "total", tokens);
-      assert.ok(tokens <= 1900, `core schemas are ${tokens} tokens`);
+      assert.ok(tokens <= 1950, `core schemas are ${tokens} tokens`);
     } finally { mcp.kill(); }
   });
 

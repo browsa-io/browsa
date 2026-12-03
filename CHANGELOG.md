@@ -2,6 +2,21 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.13.0 (npm `browsa` and PyPI `browsa`), 0.14.0 (`@browsa/mcp`), 2026-12-03
+
+No breaking change. Every existing method, tool, command and name works as before. Jobs can now run on a saved profile from the SDKs, and the profile's size and state are typed.
+
+### Added
+
+- npm `browsa`: `scrape`, `extract` and `auto` take `profileId` (sent as `agent_id`): the page is read in the saved profile's own Phantom browser. Synchronous calls only (the API answers 400 with `async`, batch and crawl); `proxy`, `country` and `os` are refused with it. `PROFILE_ERROR_CODES` adds `PROFILE_IN_USE` (409): one automated job per profile at a time (a task, a robot row or a page read); nothing is charged, retry when the other run ends. `ProfileFields` has `storage_bytes`, `storage_measured_at`, `storage_included_bytes`, `storage_extra_usd_per_30d`, `storage_over_limit` and, optional because not every API version sends them yet, `state` (`open`, `closed`, `deleted`) and `used_by` (`{ robots, schedules, running_job }`). `OpenSession` has `started_by` (`SessionStartedBy`). `Schedule` has `agentId`; `createSchedule` takes `profileId`. `CookieImportResult` may carry `adjusted`. Docs for `createTask`, `createSchedule` and the robot methods state the rule for a task on a profile: a closed profile opens its browser for the task and closes it when the task ends (billed per minute); `keepBrowser` or `keepOpen` keeps it open; a profile that was already open is reused and left open; a robot run needs the profile closed.
+- PyPI `browsa`: the same on `Client` and `AsyncClient`: `scrape(profile_id=)`, `extract(profile_id=)`, `auto(profile_id=)`, `create_schedule(profile_id=)`, `ProfileError` code `PROFILE_IN_USE`, `Schedule.agent_id`, typed dicts `SessionStartedBy` and `ProfileUsedBy`, the new `ProfileFields` keys, `CookieImportResult.adjusted`.
+- CLI: `browsa fetch <url> --profile-id <profile id>` (also as `browsa scrape`), a new `browsa extract <url> --prompt "..." [--schema FILE] [--profile-id <profile id>]`, and `browsa profiles get` prints `state` and `size` when the API sends them.
+- `@browsa/mcp`: `fetch_page` takes `profile` (the default country is not sent with it); `create_schedule` takes `profile_id`; `list_robots` shows each robot's `profile_id`; `list_profiles` and the profile tools show `state`, the saved-data size and `used_by` when the API sends them. `PROFILE_IN_USE` is a plain tool error ("another automated job is using this saved profile; wait for it to finish and try again; nothing was charged"). The descriptions of `run_task`, `create_schedule`, `list_robots` and `run_robot` mention the one-job rule. The default ten tools grow from about 1,903 to 1,936 tokens (table in the README).
+
+### Notes
+
+- A robot is created in the dashboard or with the API; `@browsa/mcp` lists and runs robots but does not create them, so the profile of a robot is set there.
+
 ## 0.13.1 (`@browsa/mcp`), 2026-12-03
 
 - `@browsa/mcp`: new `delete_extension` tool (by id) in the `profiles` group, and `add_extension` takes `zip_path`, a local `.zip` of up to 20 MB, as an alternative to `store_url`. The `profiles` group now has fourteen tools (`BROWSA_MCP_TOOLS=all` lists 51). The default ten tools are unchanged.

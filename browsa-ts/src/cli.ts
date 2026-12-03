@@ -27,6 +27,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { Client, BrowsaError, type Job, type Reasoning, type PageAction } from "./index.js";
 import { VERSION } from "./version.js";
 
+function formatBytes(n: number): string {
+  if (n < 1_000) return `${n} B`;
+  if (n < 1_000_000) return `${(n / 1_000).toFixed(1)} kB`;
+  if (n < 1_000_000_000) return `${(n / 1_000_000).toFixed(1)} MB`;
+  return `${(n / 1_000_000_000).toFixed(2)} GB`;
+}
+
 const HELP = `browsa: real browsers for AI agents
 
 Usage:
@@ -49,7 +56,7 @@ Usage:
         [--max-steps N]
         [--initial-url <url>]
         [--ja3 macos_chrome_137]
-        [--profile-id <uuid>]
+        [--profile-id <profile id>]      A saved profile to run on (agt_...)
   browsa job <uuid>                       Fetch a job; with --wait N long-polls
         [--wait N]                       Block server-side up to N seconds (1-120)
   browsa cancel <uuid>                    Cancel a running job
@@ -63,6 +70,11 @@ Fetch a page:
         [--wait-until fixed|load|stable|networkidle] Wait for the page to be ready (stable or networkidle: network and page quiet)
         [--wait-for SELECTOR]            Wait until a CSS selector matches before reading
         [--out FILE]                     Write the content to FILE instead of stdout
+        [--profile-id <profile id>]      Read it in a saved profile's own browser (one automated job per profile)
+  browsa scrape <url>                     Same as browsa fetch
+  browsa extract <url> --prompt "<what>"  Pull structured data from a page; prints JSON
+        [--schema FILE]                  JSON Schema file for the result
+        [--profile-id <profile id>]      Read it in a saved profile's own browser (one automated job per profile)
 
 Drive a Phantom browser:
   browsa browser create [--ttl SECONDS]   Start a browser; prints id, connect URL, live URL
@@ -343,6 +355,10 @@ async function main() {
             if (json) return out(r, true);
             console.log(label(r));
             if (r.notes) console.log(`notes: ${r.notes}`);
+            if (r.state) console.log(`state: ${r.state}`);
+            if (typeof r.storage_bytes === "number") {
+              console.log(`size: ${formatBytes(r.storage_bytes)}${r.storage_over_limit ? " (over 5 GB)" : ""}`);
+            }
             if (r.open_session) console.log(`open until: ${r.open_session.expires_at}`);
             return;
           }
@@ -624,9 +640,34 @@ async function main() {
         console.log(`${job.id}  ${job.status}`);
         return;
       }
+      case "extract": {
+        const url = args.positional[1];
+        const prompt = args.flags.prompt;
+        const schemaFile = args.flags.schema;
+        if (!url || (typeof prompt !== "string" && typeof schemaFile !== "string")) {
+          console.error('error: usage: browsa extract <url> --prompt "<what to extract>" [--schema FILE] [--profile-id <profile id>]'); process.exit(2);
+        }
+        const profileId = args.flags["profile-id"];
+        if (profileId !== undefined && (profileId === true || profileId === "")) { console.error("error: --profile-id needs a saved profile's id"); process.exit(2); }
+        let schema: unknown;
+        if (typeof schemaFile === "string") {
+          try { schema = JSON.parse(readFileSync(schemaFile, "utf8")); }
+          catch (e: any) { console.error(`error: could not read --schema ${schemaFile}: ${e.message ?? e}`); process.exit(2); }
+        }
+        const r = await c.extract(url, {
+          ...(typeof prompt === "string" ? { prompt } : {}),
+          ...(schema !== undefined ? { schema } : {}),
+          ...(profileId !== undefined ? { profileId: String(profileId) } : {}),
+        });
+        out(r, true);
+        return;
+      }
+      case "scrape":
       case "fetch": {
         const url = args.positional[1];
-        if (!url) { console.error("error: usage: browsa fetch <url> [--format markdown|html|text] [--wait-ms N] [--wait-until fixed|load|stable] [--wait-for SELECTOR] [--out FILE]"); process.exit(2); }
+        if (!url) { console.error("error: usage: browsa fetch <url> [--format markdown|html|text] [--wait-ms N] [--wait-until fixed|load|stable] [--wait-for SELECTOR] [--out FILE] [--profile-id <profile id>]"); process.exit(2); }
+        const fetchProfileId = args.flags["profile-id"];
+        if (fetchProfileId !== undefined && (fetchProfileId === true || fetchProfileId === "")) { console.error("error: --profile-id needs a saved profile's id"); process.exit(2); }
         const format = args.flags.format === undefined ? "markdown" : args.flags.format;
         if (format !== "markdown" && format !== "html" && format !== "text") {
           console.error("error: --format must be markdown, html or text"); process.exit(2);
@@ -649,6 +690,7 @@ async function main() {
           ...(waitMs !== undefined ? { wait_ms: waitMs } : {}),
           ...(waitUntil !== undefined ? { wait_until: waitUntil } : {}),
           ...(waitFor !== undefined ? { wait_for: waitFor } : {}),
+          ...(fetchProfileId !== undefined ? { profileId: String(fetchProfileId) } : {}),
         });
         if (r.blocked || r.error_code) {
           console.error(`error: ${r.error_message || r.error_code || "the page could not be read"}${r.error_code ? ` (${r.error_code})` : ""}`);

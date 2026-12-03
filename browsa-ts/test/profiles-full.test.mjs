@@ -24,7 +24,7 @@ function recorder(answer) {
   return { c, seen };
 }
 
-test("version is 0.12.0", () => assert.equal(VERSION, "0.12.0"));
+test("version is 0.13.0", () => assert.equal(VERSION, "0.13.0"));
 
 test("createProfile sends tags and favorite", async () => {
   const { c, seen } = recorder(() => json({ id: "agt_p1" }, 201));
@@ -91,7 +91,7 @@ test("openProfile restart", async () => {
 });
 
 test("profile conflicts are ProfileError (and APIError) with the code", async () => {
-  assert.deepEqual([...PROFILE_ERROR_CODES], ["SESSION_OPEN", "EXIT_CHANGING", "PROXY_NOT_COPYABLE", "NOT_A_SAVED_PROFILE", "NO_OPEN_SESSION", "SETTING_FIXED", "EXTENSION_NOT_FOUND", "EXTENSION_LIMIT"]);
+  assert.deepEqual([...PROFILE_ERROR_CODES], ["SESSION_OPEN", "EXIT_CHANGING", "PROXY_NOT_COPYABLE", "NOT_A_SAVED_PROFILE", "NO_OPEN_SESSION", "SETTING_FIXED", "EXTENSION_NOT_FOUND", "EXTENSION_LIMIT", "PROFILE_IN_USE"]);
   for (const code of PROFILE_ERROR_CODES) {
     const c = new Client({ apiKey: "agt_live_test", fetch: async () => json({ code, error: "m", request_id: "r" }, 409) });
     await assert.rejects(() => c.updateProfile("agt_p1", { proxy: null }), (e) => e instanceof ProfileError && e instanceof APIError && e.code === code && e.status === 409);

@@ -1,7 +1,12 @@
 // Settings from the environment and the command line. Nothing here writes
 // a file: the server keeps its state in memory only.
 
-export const VERSION = "0.13.1";
+export const VERSION = "0.14.0";
+
+/** What to say when the API answers 409 PROFILE_IN_USE: one automated job per saved profile at a time. */
+export const PROFILE_IN_USE_TEXT =
+  "another automated job (a task, a robot row or a page read) is using this saved profile; " +
+  "wait for it to finish (get_job shows a task) and try again; nothing was charged";
 /** What every call to Browsa says it is (the API counts calls per client and version). */
 export const USER_AGENT = `browsa-mcp/${VERSION}`;
 // Install forms pass optional settings as empty strings: empty means unset.

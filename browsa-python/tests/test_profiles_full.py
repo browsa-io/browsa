@@ -54,7 +54,7 @@ def client():
 
 
 def test_version():
-    assert browsa.__version__ == "0.12.0"
+    assert browsa.__version__ == "0.13.0"
 
 
 def test_create_profile_tags_favorite(http):
@@ -143,7 +143,7 @@ def test_profile_error_codes(http, code):
 
 
 def test_profile_error_code_list():
-    assert browsa.PROFILE_ERROR_CODES == ("SESSION_OPEN", "EXIT_CHANGING", "PROXY_NOT_COPYABLE", "NOT_A_SAVED_PROFILE", "NO_OPEN_SESSION", "SETTING_FIXED", "EXTENSION_NOT_FOUND", "EXTENSION_LIMIT")
+    assert browsa.PROFILE_ERROR_CODES == ("SESSION_OPEN", "EXIT_CHANGING", "PROXY_NOT_COPYABLE", "NOT_A_SAVED_PROFILE", "NO_OPEN_SESSION", "SETTING_FIXED", "EXTENSION_NOT_FOUND", "EXTENSION_LIMIT", "PROFILE_IN_USE")
 
 
 def test_async_new_methods(http):

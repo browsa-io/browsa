@@ -74,7 +74,7 @@ await c.updateProfile(p.id, { extensions: [ext.id] });    // loaded from the nex
 await c.deleteProfile(p.id);                                // for good, with its cookies
 ```
 
-Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (null when none is open). Conflicts throw `ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxyId` to `cloneProfile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`openProfile` first), `SETTING_FIXED` (`osType` can't be changed), `EXTENSION_NOT_FOUND` or `EXTENSION_LIMIT`. A timezone or language that does not match the exit country can look unusual to a site: leave them on automatic unless you need them. An extension is visible to sites that look for it and can open its own welcome tab when the browser starts. `getProfile` also returns `last_tabs`, the tabs `startup: "restore"` reopens. `listIdentities()`, `createAgent({ persona })` and `openSession()` are older names for the same thing and keep working. The CLI has `browsa profiles list|create|get|open|close|rename|notes|delete|runs|live|tags|tag|untag|favorite|unfavorite|clone|location|update|cookies|bulk` and `browsa extensions list|add|delete`; `browsa identities` stays.
+Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (null when none is open). Conflicts throw `ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxyId` to `cloneProfile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`openProfile` first), `SETTING_FIXED` (`osType` can't be changed), `EXTENSION_NOT_FOUND`, `EXTENSION_LIMIT` or `PROFILE_IN_USE` (another automated job uses the profile: see [Use a profile](#use-a-profile)). A timezone or language that does not match the exit country can look unusual to a site: leave them on automatic unless you need them. An extension is visible to sites that look for it and can open its own welcome tab when the browser starts. `getProfile` also returns `last_tabs`, the tabs `startup: "restore"` reopens. `listIdentities()`, `createAgent({ persona })` and `openSession()` are older names for the same thing and keep working. The CLI has `browsa profiles list|create|get|open|close|rename|notes|delete|runs|live|tags|tag|untag|favorite|unfavorite|clone|location|update|cookies|bulk` and `browsa extensions list|add|delete`; `browsa identities` stays.
 
 | Method | Endpoint |
 |---|---|
@@ -95,6 +95,39 @@ Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile 
 | `listExtensions()` | `GET /v1/extensions` |
 | `addExtension({ storeUrl } \| { file, filename? })` | `POST /v1/extensions` |
 | `deleteExtension(id)` | `DELETE /v1/extensions/{id}` |
+
+## Use a profile
+
+Run a task, a page read or a robot on a saved profile and it works with the profile's cookies and logins.
+
+```ts
+import { Client, ProfileError } from "browsa";
+const c = new Client();
+
+// A task on the profile. A closed profile opens its browser for the task and closes it when the task ends
+// (billed per minute). keepOpen keeps it open; a profile that was already open is reused and left open.
+const job = await c.runTask({ task: "Open my orders page and list the last three orders", llm: "browsa", profileId: "agt_..." });
+
+// A page read in the profile's own browser (synchronous only; proxy, country and os are refused with it).
+const page = await c.scrape("https://example.com/account", { profileId: "agt_...", formats: ["markdown"] });
+const data = await c.extract("https://example.com/account", { prompt: "the account name", profileId: "agt_..." });
+
+// A robot on the profile. A robot run needs the profile closed: with a browser open on it the row
+// fails with `profile_in_use` and is not charged.
+const robot = await c.robots.create({ name: "Orders", recipeId: "rcp_...", profileId: "agt_..." });
+await c.robots.update(robot.id, { profileId: "agt_other" });   // null clears it
+
+// One automated job per profile at a time: a task, a robot row or a page read.
+try {
+  await c.scrape("https://example.com/account", { profileId: "agt_..." });
+} catch (e) {
+  if (e instanceof ProfileError && e.code === "PROFILE_IN_USE") {
+    // 409, nothing charged: wait for the other run to end, then try again.
+  } else throw e;
+}
+```
+
+`createSchedule({ ..., profileId })` runs every scheduled task on the profile (a run that finds it busy is skipped until the next one); the schedule's `agentId` is the profile. `getProfile` also returns the size of the profile's saved data (`storage_bytes`, `storage_measured_at`, `storage_included_bytes`, `storage_extra_usd_per_30d`, `storage_over_limit`) and, when the API sends them, `state` (`open`, `closed` or `deleted`) and `used_by` (its robots, its schedules and the job running on it). A session's `started_by` says what started it (a task, a robot row, a schedule). From the shell: `browsa fetch <url> --profile-id <profile id>` and `browsa extract <url> --prompt "..." --profile-id <profile id>`; `browsa profiles get <profile id>` prints the state and size.
 
 ## Saved LLM keys
 

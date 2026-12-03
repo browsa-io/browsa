@@ -172,6 +172,21 @@ export interface QuickWaitOptions {
   waitMs?: number;
 }
 
+/** Read the page in a saved profile's own browser (scrape, extract and auto). */
+export interface QuickProfileOptions {
+  /**
+   * A saved profile's id (sent as `agent_id`): the page is read in that
+   * profile's own Phantom browser, with its cookies, so a page behind a
+   * login the profile is signed in to can be read. Synchronous calls only:
+   * the API answers 400 with `async`, and on batch and crawl. `proxy`,
+   * `country` and `os` conflict with the profile's own settings and are
+   * refused (400). One automated job per profile at a time: while another
+   * task, robot row or page read uses it, the call throws ProfileError
+   * PROFILE_IN_USE (409, nothing charged); retry when that run ends.
+   */
+  profileId?: string;
+}
+
 /** The `ready` object on a quick response that used any wait field. */
 export interface QuickReady {
   mode: string;
@@ -527,6 +542,8 @@ export interface Schedule {
   llmKeyId?: string;
   /** Reasoning level its runs use. Unset: the tier's or provider's default. */
   reasoning?: Reasoning | string;
+  /** The saved profile the schedule's runs use (createSchedule({ profileId })); unset for a fresh browser. */
+  agentId?: string;
   raw: Record<string, unknown>;
 }
 
@@ -638,6 +655,17 @@ export interface CreateTaskOptions {
   maxCredits?: number;
   ja3Profile?: string;
   initialUrl?: string;
+  /**
+   * Run on this saved profile (its cookies, logins and settings). A task on
+   * a closed profile opens its browser and closes it when the task ends
+   * (cookies and tabs saved), billed per minute; keepBrowser or keepOpen
+   * keeps that browser open. A profile that was already open is reused and
+   * left open. One automated job per profile at a time: while another task,
+   * robot row or page read uses it, the call throws ProfileError
+   * PROFILE_IN_USE (409, nothing charged); retry when the other run ends.
+   * On createSchedule the schedule's runs use the profile (a run that finds
+   * it busy is skipped until the next one).
+   */
   profileId?: string;
   webhookUrl?: string;
   /**
@@ -1044,6 +1072,7 @@ function snakeToSchedule(body: Record<string, any>): Schedule {
     createdAt: body.created_at,
     llmKeyId: body.llm_key_id ?? undefined,
     reasoning: typeof body.reasoning === "string" && body.reasoning ? body.reasoning : undefined,
+    agentId: typeof body.agent_id === "string" && body.agent_id ? body.agent_id : undefined,
     raw: body,
   };
 }
@@ -1124,6 +1153,31 @@ export interface OpenSession {
   id: string;
   started_at: string;
   expires_at: string;
+  /** What started the session, when Browsa knows it; left out otherwise. */
+  started_by?: SessionStartedBy;
+}
+
+/** What ran in a saved profile's session (`started_by`), when known. */
+export interface SessionStartedBy {
+  /** "task", "robot" (one row of a robot run), "schedule", "api" or "dashboard". */
+  kind: "task" | "robot" | "schedule" | "api" | "dashboard" | string;
+  /** The job that ran (getJob). */
+  job_id?: string;
+  /** kind "robot" only. */
+  robot_id?: string;
+  /** The task text (cut to 80 characters) or the robot's / schedule's name. */
+  title?: string;
+}
+
+/** A saved profile's state: "open" (a browser is open), "closed" or "deleted". */
+export type ProfileState = "open" | "closed" | "deleted";
+
+/** What uses a saved profile (getProfile()): the robots and schedules that run on it, and the job running now. */
+export interface ProfileUsedBy {
+  robots: Array<{ id: string; name: string }>;
+  schedules: Array<{ id: string; title: string }>;
+  /** The automated job running on the profile now (a task, a robot row or a page read), or null. */
+  running_job?: Record<string, any> | null;
 }
 
 /** Where a saved profile's next browser leaves from (`exit_setting`). Never holds a proxy login. */
@@ -1185,6 +1239,8 @@ export interface Cookie {
 export interface CookieImportResult {
   imported: number;
   skipped: Array<{ index: number; name?: string; reason: string }>;
+  /** Cookies that were set after a change, when the API reports any (one entry each). */
+  adjusted?: Array<Record<string, any>>;
 }
 
 /** The fields a saved profile adds to a browser object. */
@@ -1213,6 +1269,20 @@ export interface ProfileFields {
   extensions?: ExtensionRef[];
   /** getProfile() only: the http(s) addresses of the tabs open when its browser was last stopped (up to 10). What startup "restore" reopens. */
   last_tabs?: string[];
+  /** The profile's saved data in bytes (cookies, logins, history, site storage, extension data), measured when its browser last closed. null until the first close after measuring began. 1 MB = 1,000,000 bytes. */
+  storage_bytes?: number | null;
+  /** When storage_bytes was measured; null when never. */
+  storage_measured_at?: string | null;
+  /** The saved data included in the profile's price per 30 days (500 MB). */
+  storage_included_bytes?: number;
+  /** What the saved data above storage_included_bytes adds at the next renewal, as a decimal string ("0.000" within the allowance). */
+  storage_extra_usd_per_30d?: string;
+  /** true when storage_bytes is above 5 GB. A warning; nothing is blocked. */
+  storage_over_limit?: boolean;
+  /** "open", "closed" or "deleted". Not on every API version yet, so optional. */
+  state?: ProfileState;
+  /** getProfile() only, and not on every API version yet: the robots and schedules that use the profile and the job running on it. */
+  used_by?: ProfileUsedBy;
 }
 
 /** A saved profile as the API returns it. */
@@ -1826,7 +1896,11 @@ export interface CreateRobotOptions {
   schedule?: RobotSchedule;
   destinations?: RobotDestination[];
   monitors?: RobotMonitor[];
-  /** Run on a saved profile of this workspace. */
+  /**
+   * Run on a saved profile of this workspace. A robot run needs the profile
+   * closed: with a browser open on it, or another automated job using it,
+   * the row fails with `profile_in_use` and is not charged.
+   */
   profileId?: string;
   settings?: RobotSettings;
 }
@@ -1839,6 +1913,7 @@ export interface UpdateRobotOptions {
   schedule?: RobotSchedule | null;
   destinations?: RobotDestination[];
   monitors?: RobotMonitor[];
+  /** A saved profile of this workspace (it must be closed when a run starts, else the row fails with `profile_in_use`); null clears it. */
   profileId?: string | null;
   /**
    * Changes only the parts you pass: `{ proxy: { network: "residential" } }`
@@ -2617,7 +2692,14 @@ export class Client {
 
   // ── Tasks ──────────────────────────────────────────────────────────────
 
-  /** POST /v1/tasks — submit a task; returns immediately with a job. */
+  /**
+   * POST /v1/tasks — submit a task; returns immediately with a job.
+   * With profileId the task runs on a saved profile: a closed profile opens
+   * its browser for the task and closes it when the task ends (billed per
+   * minute); keepBrowser / keepOpen keeps it open; a profile that was
+   * already open is reused and left open. ProfileError PROFILE_IN_USE (409)
+   * while another automated job uses the profile; nothing is charged.
+   */
   async createTask(opts: CreateTaskOptions): Promise<Job> {
     const r = await this.request<Record<string, any>>("POST", "/v1/tasks", { body: buildTaskBody(opts) });
     return snakeToJob(r);
@@ -2838,6 +2920,9 @@ export class Client {
 
   /**
    * POST /v1/schedules: create a recurring task (interval 3600 to 2592000s).
+   * profileId runs it on a saved profile, as on createTask (same live rule;
+   * a run that finds the profile in use is skipped and the schedule runs
+   * again at its next time). The schedule's `agentId` is the profile.
    * Pass llmKeyId to run with a saved key (the schedule stores only the id,
    * so a rotated key is picked up by the next run), or omit llmApiKey and
    * llmKeyId to use the workspace's default saved key.
@@ -3131,8 +3216,9 @@ export class Client {
   // fire-and-poll (returns a Job envelope); without, the server blocks
   // until done.
 
-  async scrape(url: string, opts: QuickWaitOptions & { async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady }> {
-    const { async: isAsync, idempotencyKey, ...rest } = opts;
+  async scrape(url: string, opts: QuickWaitOptions & QuickProfileOptions & { async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady }> {
+    const { async: isAsync, idempotencyKey, profileId, ...rest } = opts;
+    if (profileId != null) (rest as any).agent_id = profileId;
     const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
     return this.request("POST", "/v1/quick/scrape" + (isAsync ? "?async=true" : ""), {
       body: { url, ...rest },
@@ -3141,8 +3227,9 @@ export class Client {
     });
   }
 
-  async extract(url: string, opts: QuickWaitOptions & { schema?: unknown; prompt?: string; async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady }> {
-    const { async: isAsync, idempotencyKey, ...rest } = opts;
+  async extract(url: string, opts: QuickWaitOptions & QuickProfileOptions & { schema?: unknown; prompt?: string; async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady }> {
+    const { async: isAsync, idempotencyKey, profileId, ...rest } = opts;
+    if (profileId != null) (rest as any).agent_id = profileId;
     const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
     return this.request("POST", "/v1/quick/extract" + (isAsync ? "?async=true" : ""), {
       body: { url, ...rest },
@@ -3429,16 +3516,23 @@ export class Client {
    *
    * secretIds / saveSecrets: as on createTask. A task that names a secret
    * always runs as an agent task, never the plain fetch.
+   *
+   * profileId (sent as `agent_id`): run on a saved profile, as on createTask
+   * (a closed profile's browser is opened for the task and closed after it;
+   * one automated job per profile: ProfileError PROFILE_IN_USE otherwise).
+   * Synchronous only. `country` conflicts with the profile's own settings.
    */
   async auto(task: string, opts: {
     llm?: string; llmApiKey?: string; llmKeyId?: string; llmBaseUrl?: string;
     maxSteps?: number; maxCostUsd?: number; maxCredits?: number; country?: string;
     reasoning?: Reasoning;
     secretIds?: string[]; saveSecrets?: boolean;
+    profileId?: string;
     [k: string]: any;
   } = {}): Promise<Record<string, any>> {
-    const { llm, llmApiKey, llmKeyId, llmBaseUrl, maxSteps, maxCostUsd, maxCredits, country, secretIds, saveSecrets, ...rest } = opts;
+    const { llm, llmApiKey, llmKeyId, llmBaseUrl, maxSteps, maxCostUsd, maxCredits, country, secretIds, saveSecrets, profileId, ...rest } = opts;
     const body: Record<string, any> = { task, ...rest };
+    if (profileId != null) body.agent_id = profileId;
     if (secretIds != null) body.secret_ids = secretIds;
     if (saveSecrets != null) body.save_secrets = saveSecrets;
     if (llm) body.llm = llm;
@@ -3740,7 +3834,9 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
   async importProfileCookies(profileId: string, cookies: Cookie[] | Record<string, any>[] | string): Promise<CookieImportResult> {
     const body = typeof cookies === "string" ? { format: "netscape", text: cookies } : { cookies };
     const r = await this.request<Partial<CookieImportResult>>("POST", `/v1/profiles/${encodeURIComponent(profileId)}/cookies`, { body });
-    return { imported: r.imported ?? 0, skipped: r.skipped ?? [] };
+    const out: CookieImportResult = { imported: r.imported ?? 0, skipped: r.skipped ?? [] };
+    if (r.adjusted !== undefined) out.adjusted = r.adjusted;
+    return out;
   }
 
   /** GET /v1/extensions: the workspace's extension library (at most 20). */

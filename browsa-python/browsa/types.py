@@ -458,6 +458,8 @@ class Schedule:
     llm_key_id: Optional[str] = None
     # Reasoning level its runs use; None for the tier's or provider's default.
     reasoning: Optional[str] = None
+    # The saved profile its runs use (create_schedule(profile_id=...)); None for a fresh browser.
+    agent_id: Optional[str] = None
     raw: dict = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -476,6 +478,7 @@ class Schedule:
             created_at=body.get("created_at"),
             llm_key_id=body.get("llm_key_id"),
             reasoning=_opt_str(body.get("reasoning")),
+            agent_id=_opt_str(body.get("agent_id")),
             raw=body,
         )
 
@@ -642,6 +645,29 @@ class OpenSession(TypedDict):
     id: str
     started_at: str
     expires_at: str
+    started_by: "SessionStartedBy"
+
+
+class SessionStartedBy(TypedDict, total=False):
+    """``started_by`` on a profile's session, when Browsa knows what ran in
+    it. ``kind`` is "task", "robot" (one row of a robot run), "schedule",
+    "api" or "dashboard". ``job_id`` is the job (``get_job``), ``robot_id``
+    is for kind robot, ``title`` is the task text (cut to 80 characters) or
+    the robot's / schedule's name. Left out when nothing is known."""
+    kind: str
+    job_id: str
+    robot_id: str
+    title: str
+
+
+class ProfileUsedBy(TypedDict, total=False):
+    """``used_by`` on ``get_profile()`` (not on every API version yet): the
+    robots (``{"id", "name"}``) and schedules (``{"id", "title"}``) that run
+    on the profile, and ``running_job``, the automated job running on it now
+    or None."""
+    robots: list
+    schedules: list
+    running_job: Optional[dict]
 
 
 class ExitSetting(TypedDict, total=False):
@@ -668,7 +694,18 @@ class ProfileFields(TypedDict, total=False):
     exit country), ``languages`` ([] follows the exit country), ``startup``
     ("start_page" or "restore"), ``extensions`` (list of ExtensionRef) and,
     from ``get_profile()``, ``last_tabs`` (the http(s) addresses of the tabs
-    open when its browser was last stopped)."""
+    open when its browser was last stopped).
+
+    Storage: ``storage_bytes`` (the profile's saved data in bytes, measured
+    when its browser last closed; None until the first close after measuring
+    began; 1 MB = 1,000,000 bytes), ``storage_measured_at`` (None when
+    never), ``storage_included_bytes`` (included in the price per 30 days,
+    500 MB), ``storage_extra_usd_per_30d`` (a decimal string: what data
+    above the included part adds at the next renewal, "0.000" within it) and
+    ``storage_over_limit`` (True above 5 GB; a warning, nothing is blocked).
+
+    Optional, not on every API version yet: ``state`` ("open", "closed" or
+    "deleted") and, from ``get_profile()``, ``used_by`` (ProfileUsedBy)."""
     kind: str
     name: str
     notes: str
@@ -681,6 +718,13 @@ class ProfileFields(TypedDict, total=False):
     startup: str
     extensions: list
     last_tabs: list
+    storage_bytes: Optional[int]
+    storage_measured_at: Optional[str]
+    storage_included_bytes: int
+    storage_extra_usd_per_30d: str
+    storage_over_limit: bool
+    state: str
+    used_by: ProfileUsedBy
 
 
 class ExtensionRef(TypedDict, total=False):
@@ -719,10 +763,15 @@ class CookieSkipped(TypedDict, total=False):
     reason: str
 
 
-class CookieImportResult(TypedDict):
-    """What ``import_profile_cookies()`` returns."""
+class _CookieImportBase(TypedDict):
     imported: int
     skipped: list
+
+
+class CookieImportResult(_CookieImportBase, total=False):
+    """What ``import_profile_cookies()`` returns. ``adjusted`` (cookies that
+    were set after a change) is there only when the API reports any."""
+    adjusted: list
 
 
 class ProfileTag(TypedDict):

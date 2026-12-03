@@ -3,7 +3,7 @@
 // line says what happened and, when something stopped, what to do next.
 
 import { apiDelete, apiGet, apiPost, BrowsaError } from "./api.js";
-import { DEFAULT_COUNTRY, KEYS_URL } from "./config.js";
+import { DEFAULT_COUNTRY, KEYS_URL, PROFILE_IN_USE_TEXT } from "./config.js";
 import { buildRecipe, flowName, newRecording, recordAct, recordRead, type Recording, type Target } from "./flow.js";
 import { elementsOf, type ElementRef, findInView, subtreeLines, tokensOf } from "./viewtext.js";
 
@@ -158,6 +158,7 @@ export const coreTools = [
           properties: { url_contains: { type: "string" }, status: { type: "integer" } },
           description: "Wait for a response whose URL contains the text.",
         },
+        profile: { type: "string", description: "Saved profile id: its own browser and cookies. One job per profile (409 PROFILE_IN_USE)." },
         max_chars: { type: "integer", description: `Default ${FETCH_MAX_CHARS}, max ${FETCH_MAX_CHARS_LIMIT}; the rest is cut and counted.` },
       },
     },
@@ -243,6 +244,8 @@ export function explain(e: unknown, tool: string, browserId?: string): string {
       return next("not enough credits; top up at https://app.browsa.io/dashboard/billing");
     case e.status === 429:
       return next("too many requests; wait a little and retry");
+    case code === "PROFILE_IN_USE":
+      return next(PROFILE_IN_USE_TEXT);
     case code === "SECRETS_UNAVAILABLE":
       return next("secrets are not enabled on this Browsa server yet; type the text yourself or call handoff");
     case code === "SECRET_NOT_FOUND":
@@ -706,7 +709,9 @@ async function fetchPage(args: Record<string, any>): Promise<string> {
   if (args.wait_until != null) body.wait_until = args.wait_until;
   if (args.wait_for != null) body.wait_for = args.wait_for;
   if (args.wait_for_response != null) body.wait_for_response = args.wait_for_response;
-  if (DEFAULT_COUNTRY) body.country = DEFAULT_COUNTRY;
+  // A saved profile has its own location: the API refuses a country with agent_id.
+  if (typeof args.profile === "string" && args.profile) body.agent_id = args.profile;
+  else if (DEFAULT_COUNTRY) body.country = DEFAULT_COUNTRY;
   const limit = Math.min(Math.max(Math.floor(Number(args.max_chars)) || FETCH_MAX_CHARS, 100), FETCH_MAX_CHARS_LIMIT);
   const r = await apiPost("/v1/quick/scrape", body, 120_000);
   const content = String(r[format] ?? "");

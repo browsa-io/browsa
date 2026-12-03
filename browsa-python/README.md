@@ -73,7 +73,7 @@ c.update_profile(p["id"], extensions=[ext["id"]])   # loaded from the next open 
 c.delete_profile(p["id"])                        # for good, with its cookies
 ```
 
-`AsyncClient` has the same methods. Every browser dict has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (None when none is open). Conflicts raise `browsa.ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxy_id` to `clone_profile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`open_profile` first), `SETTING_FIXED` (`os_type` can't be changed), `EXTENSION_NOT_FOUND` or `EXTENSION_LIMIT`. A timezone or language that does not match the exit country can look unusual to a site: leave them on automatic unless you need them. An extension is visible to sites that look for it and can open its own welcome tab when the browser starts. `get_profile` also returns `last_tabs`, the tabs `startup="restore"` reopens. `list_identities()`, `create_agent(persona=...)` and `open_session()` are older names for the same thing and keep working.
+`AsyncClient` has the same methods. Every browser dict has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (None when none is open). Conflicts raise `browsa.ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxy_id` to `clone_profile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`open_profile` first), `SETTING_FIXED` (`os_type` can't be changed), `EXTENSION_NOT_FOUND`, `EXTENSION_LIMIT` or `PROFILE_IN_USE` (another automated job uses the profile: see [Use a profile](#use-a-profile)). A timezone or language that does not match the exit country can look unusual to a site: leave them on automatic unless you need them. An extension is visible to sites that look for it and can open its own welcome tab when the browser starts. `get_profile` also returns `last_tabs`, the tabs `startup="restore"` reopens. `list_identities()`, `create_agent(persona=...)` and `open_session()` are older names for the same thing and keep working.
 
 | Method | Endpoint |
 |---|---|
@@ -94,6 +94,40 @@ c.delete_profile(p["id"])                        # for good, with its cookies
 | `list_extensions()` | `GET /v1/extensions` |
 | `add_extension(*, store_url=None, file=None, filename=None)` | `POST /v1/extensions` |
 | `delete_extension(extension_id)` | `DELETE /v1/extensions/{id}` |
+
+## Use a profile
+
+Run a task, a page read or a robot on a saved profile and it works with the profile's cookies and logins.
+
+```python
+import browsa
+
+c = browsa.Client()
+
+# A task on the profile. A closed profile opens its browser for the task and closes it when the task ends
+# (billed per minute). keep_open keeps it open; a profile that was already open is reused and left open.
+job = c.run_task(task="Open my orders page and list the last three orders", llm="browsa", profile_id="agt_...")
+
+# A page read in the profile's own browser (synchronous only; proxy, country and os are refused with it).
+page = c.scrape("https://example.com/account", profile_id="agt_...", formats=["markdown"])
+data = c.extract("https://example.com/account", prompt="the account name", profile_id="agt_...")
+
+# A robot on the profile. A robot run needs the profile closed: with a browser open on it the row
+# fails with `profile_in_use` and is not charged.
+robot = c.robots.create(name="Orders", recipe_id="rcp_...", profile_id="agt_...")
+c.robots.update(robot.id, profile_id="agt_other")   # None clears it
+
+# One automated job per profile at a time: a task, a robot row or a page read.
+try:
+    c.scrape("https://example.com/account", profile_id="agt_...")
+except browsa.ProfileError as e:
+    if e.code == "PROFILE_IN_USE":
+        pass  # 409, nothing charged: wait for the other run to end, then try again.
+    else:
+        raise
+```
+
+`create_schedule(..., profile_id=...)` runs every scheduled task on the profile (a run that finds it busy is skipped until the next one); the schedule's `agent_id` is the profile. `get_profile` also returns the size of the profile's saved data (`storage_bytes`, `storage_measured_at`, `storage_included_bytes`, `storage_extra_usd_per_30d`, `storage_over_limit`) and, when the API sends them, `state` (`open`, `closed` or `deleted`) and `used_by` (its robots, its schedules and the job running on it). A session's `started_by` says what started it (a task, a robot row, a schedule). `AsyncClient` takes the same arguments.
 
 ## Saved LLM keys
 
