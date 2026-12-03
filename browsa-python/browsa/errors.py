@@ -77,12 +77,17 @@ class ProfileError(APIError):
     - ``NOT_A_SAVED_PROFILE``: the id is not a saved profile.
     - ``NO_OPEN_SESSION`` (409): ``profile_live`` needs an open browser;
       ``open_profile`` first.
+    - ``SETTING_FIXED`` (400): ``update_profile`` was asked to change
+      ``os_type``; it is fixed at creation.
+    - ``EXTENSION_NOT_FOUND`` (400): an id in ``extensions`` is not in the library.
+    - ``EXTENSION_LIMIT`` (400): the extension library is full (20).
 
     It is an APIError, so ``except APIError`` still catches it."""
 
 
 PROFILE_ERROR_CODES = (
     "SESSION_OPEN", "EXIT_CHANGING", "PROXY_NOT_COPYABLE", "NOT_A_SAVED_PROFILE", "NO_OPEN_SESSION",
+    "SETTING_FIXED", "EXTENSION_NOT_FOUND", "EXTENSION_LIMIT",
 )
 
 

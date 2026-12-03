@@ -23,7 +23,7 @@
  * Output is plain text for piping. Pass --json to get raw JSON envelopes
  * (then pipe to jq).
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { Client, BrowsaError, type Job, type Reasoning, type PageAction } from "./index.js";
 import { VERSION } from "./version.js";
 
@@ -76,6 +76,7 @@ Saved profiles (keep cookies and logins between browsers):
   browsa profiles [list]                  List saved profiles
         [--tag T] [--favorite[ false]] [--limit N] [--include-deleted]
   browsa profiles create [--name N] [--notes T] [--tag T,T] [--favorite]   Create one and open its first browser ($1.00)
+        [--timezone <IANA|auto>] [--languages en-US,en] [--startup start_page|restore] [--extensions id,id]
   browsa profiles get <id>                Show one profile
   browsa profiles open <id> [--url <url>] [--restart]   Open a browser on it: $0.10 an hour, billed per minute,
                                           unused time refunded when it closes. If one is already open, that one is
@@ -90,11 +91,23 @@ Saved profiles (keep cookies and logins between browsers):
   browsa profiles location <id> --proxy-id <id> | --none                         (needs no open browser)
   browsa profiles bulk <action> <id...>   close, delete, tag, untag, favorite or unfavorite (up to 50 ids;
                                           tag and untag take --tag T,T)
+  browsa profiles update <id> [--url U] [--resolution WxH] [--webrtc masked|real|disabled]
+        [--geolocation-mode prompt|allow|block] [--geolocation lat,lng] [--media-devices masked|real]
+        [--port-scan masked|real] [--captcha auto|off] [--timezone <IANA|auto>] [--languages de-DE,de,en|auto]
+        [--startup start_page|restore] [--extensions id,id|none]
+                                          Change its settings (needs no open browser; applies from the next open)
+  browsa profiles cookies export <id> [--domain d] [--out file]   Its open browser's cookies as JSON
+  browsa profiles cookies import <id> <file>   Set cookies from a JSON file or a cookies.txt file (open browser needed)
   browsa profiles rename <id> "<name>"    Set the name ("" clears it)
   browsa profiles notes <id> "<text>"     Set the notes ("" clears them)
   browsa profiles delete <id>             Delete it for good, with its cookies
   browsa profiles runs <id> [--limit N]   Its browser sessions, newest first
   browsa profiles live <id> [--control]   Phantom Live link to its open browser
+
+Extensions (the workspace library; attach with profiles update --extensions):
+  browsa extensions list                  List them
+  browsa extensions add <chrome-web-store-url | file.zip>   Add one
+  browsa extensions delete <id>           Remove it (and from every profile it was on)
 
 Global flags:
   --json                  Print raw JSON envelopes (pipe to jq)
@@ -163,6 +176,25 @@ function tagList(flag: string | true | undefined, extra: string[] = []): string[
   if (typeof flag === "string") out.push(...flag.split(","));
   out.push(...extra);
   return out.map((t) => t.trim()).filter(Boolean);
+}
+
+/** The timezone, languages, startup and extensions flags (and, for an update, the fingerprint settings) as client options. */
+function launchSettings(flags: Record<string, string | true>, create = false): Record<string, any> {
+  const o: Record<string, any> = {};
+  const str = (k: string) => (typeof flags[k] === "string" ? (flags[k] as string) : undefined);
+  const list = (v: string) => (v === "auto" || v === "none" || v === "" ? [] : v.split(",").map((x) => x.trim()).filter(Boolean));
+  if (str("timezone") !== undefined) o.timezone = str("timezone");
+  if (str("languages") !== undefined) o.languages = list(str("languages")!);
+  if (str("startup") !== undefined) o.startup = str("startup");
+  const ext = str("extensions");
+  if (ext !== undefined) o.extensions = list(ext);
+  if (create) return o;
+  const map: Record<string, string> = {
+    url: "initialUrl", resolution: "screenResolution", webrtc: "webrtcMode", "geolocation-mode": "geolocationMode",
+    geolocation: "geolocationData", "media-devices": "mediaDevicesMode", "port-scan": "portScanProtection", captcha: "captcha",
+  };
+  for (const [flag, key] of Object.entries(map)) if (str(flag) !== undefined) o[key] = str(flag);
+  return o;
 }
 
 async function main() {
@@ -297,6 +329,7 @@ async function main() {
             const ctags = tagList(args.flags.tag);
             if (ctags.length) opts.tags = ctags;
             if (args.flags.favorite !== undefined) opts.favorite = args.flags.favorite !== "false";
+            Object.assign(opts, launchSettings(args.flags, true));
             const r = await c.createProfile(opts);
             if (json) return out(r, true);
             console.log(`id: ${r.id ?? r.agent_id ?? "-"}`);
@@ -423,6 +456,46 @@ async function main() {
             if (x) console.log(`location: ${x.kind}${x.network ? ` ${x.network}` : ""}${x.country ? ` ${x.country}` : ""}${x.proxy_id ? ` ${x.proxy_id}` : ""} (applies from the next open)`);
             return;
           }
+          case "update": {
+            const pid = needId();
+            const opts = launchSettings(args.flags);
+            if (!Object.keys(opts).length) {
+              console.error("error: usage: browsa profiles update <id> [--url U] [--resolution WxH] [--webrtc M] [--geolocation-mode M] [--geolocation lat,lng] [--media-devices M] [--port-scan M] [--captcha auto|off] [--timezone TZ] [--languages L,L] [--startup S] [--extensions id,id]");
+              process.exit(2);
+            }
+            const r = await c.updateProfile(pid, opts);
+            if (json) return out(r, true);
+            console.log(label(r));
+            console.log(`changed: ${Object.keys(opts).join(", ")} (applies from the next open)`);
+            return;
+          }
+          case "cookies": {
+            const action = args.positional[2];
+            const pid = args.positional[3];
+            if ((action !== "export" && action !== "import") || !pid) {
+              console.error("error: usage: browsa profiles cookies export <id> [--domain d] [--out file] | import <id> <file>");
+              process.exit(2);
+            }
+            if (action === "export") {
+              const r = await c.profileCookies(pid, typeof args.flags.domain === "string" ? { domain: args.flags.domain } : {});
+              const text = JSON.stringify({ cookies: r.cookies }, null, 2);
+              if (typeof args.flags.out === "string") {
+                writeFileSync(args.flags.out, text + "\n", { mode: 0o600 });
+                console.log(`${r.count} cookies written to ${args.flags.out}`);
+              } else console.log(text);
+              return;
+            }
+            const file = args.positional[4];
+            if (!file) { console.error("error: usage: browsa profiles cookies import <id> <file>"); process.exit(2); }
+            const raw = readFileSync(file, "utf8");
+            let input: any;
+            try { input = JSON.parse(raw); } catch { input = raw; }
+            const r = await c.importProfileCookies(pid, typeof input === "string" ? input : Array.isArray(input) ? input : input.cookies);
+            if (json) return out(r, true);
+            console.log(`imported ${r.imported}, skipped ${r.skipped.length}`);
+            for (const x of r.skipped) console.log(`  ${x.index}  ${x.name ?? "-"}  ${x.reason}`);
+            return;
+          }
           case "bulk": {
             const action = args.positional[2];
             const ids = args.positional.slice(3);
@@ -435,7 +508,40 @@ async function main() {
             return;
           }
           default:
-            console.error("error: usage: browsa profiles list|create|get|open|close|rename|notes|delete|runs|live|tags|tag|untag|favorite|unfavorite|clone|location|bulk");
+            console.error("error: usage: browsa profiles list|create|get|open|close|rename|notes|delete|runs|live|tags|tag|untag|favorite|unfavorite|clone|location|update|cookies|bulk");
+            process.exit(2);
+        }
+      }
+      case "extensions": {
+        const sub = args.positional[1] ?? "list";
+        switch (sub) {
+          case "list": {
+            const r = await c.listExtensions();
+            if (json) return out(r, true);
+            if (!r.length) console.log("no extensions");
+            for (const x of r) console.log(`${x.id}  ${x.name}  ${x.version ?? "-"}`);
+            return;
+          }
+          case "add": {
+            const src = args.positional[2];
+            if (!src) { console.error("error: usage: browsa extensions add <chrome-web-store-url | file.zip>"); process.exit(2); }
+            const r = /^https?:\/\//.test(src)
+              ? await c.addExtension({ storeUrl: src })
+              : await c.addExtension({ file: new Blob([readFileSync(src)]), filename: src.split("/").pop() || "extension.zip" });
+            if (json) return out(r, true);
+            console.log(`${r.id}  ${r.name}  ${r.version ?? "-"}`);
+            return;
+          }
+          case "delete": {
+            const eid = args.positional[2];
+            if (!eid) { console.error("error: usage: browsa extensions delete <id>"); process.exit(2); }
+            await c.deleteExtension(eid);
+            if (json) return out({ deleted: true, id: eid }, true);
+            console.log(`deleted ${eid}`);
+            return;
+          }
+          default:
+            console.error("error: usage: browsa extensions list|add|delete");
             process.exit(2);
         }
       }

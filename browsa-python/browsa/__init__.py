@@ -29,6 +29,7 @@ For webhooks see browsa.webhooks.verify_signature.
 from .client import Client, AsyncClient
 from .types import (
     BrowserExit, BrowserUsageFields, CaptchaAttempt, OpenSession, ProfileFields, ProfileRun, ExitSetting, ProfileTag, ProfileBulkResult,
+    Cookie, CookieImportResult, Extension, ExtensionRef,
     Credits, HostedModel, Job, JobFile, JobStatus, LLMKey, Models, OwnKeyModels, Schedule,
     Recipe, RecipeRun, RecipeVersion,
     Robot, RobotAlert, RobotHealth, RobotRun, RobotRunRow,
@@ -62,6 +63,10 @@ __all__ = [
     "ExitSetting",
     "ProfileTag",
     "ProfileBulkResult",
+    "Cookie",
+    "CookieImportResult",
+    "Extension",
+    "ExtensionRef",
     "ProfileError",
     "PROFILE_ERROR_CODES",
     "CaptchaAttempt",

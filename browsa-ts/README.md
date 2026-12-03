@@ -64,25 +64,37 @@ const failed = res.filter((r) => !r.ok);                    // one result per id
 const shop = await c.listProfiles({ tag: "shop", favorite: true, limit: 20 });
 const { sessions, total } = await c.profileRuns(p.id);      // its browser sessions, newest first
 const all = await c.listProfiles({ includeDeleted: false });
+await c.closeProfile(p.id);                                  // settings, like a location change, need no open browser
+await c.updateProfile(p.id, { screenResolution: "1440x900", timezone: "Europe/Berlin", languages: ["de-DE", "de", "en"], startup: "restore" });   // applies from the next open; "auto" or [] follows the exit country
+await c.openProfile(p.id);
+const { cookies } = await c.profileCookies(p.id, { domain: "example.com" });   // needs an open browser
+const { imported, skipped } = await c.importProfileCookies(p.id, cookies);     // a list, a browser export, or cookies.txt text
+const ext = await c.addExtension({ storeUrl: "https://chromewebstore.google.com/detail/<name>/<id>" });   // or { file: blob } for a zip
+await c.updateProfile(p.id, { extensions: [ext.id] });    // loaded from the next open (up to 5); listExtensions(), deleteExtension(id)
 await c.deleteProfile(p.id);                                // for good, with its cookies
 ```
 
-Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (null when none is open). Conflicts throw `ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxyId` to `cloneProfile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`openProfile` first). `listIdentities()`, `createAgent({ persona })` and `openSession()` are older names for the same thing and keep working. The CLI has `browsa profiles list|create|get|open|close|rename|notes|delete|runs|live|tags|tag|untag|favorite|unfavorite|clone|location|bulk`; `browsa identities` stays.
+Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (null when none is open). Conflicts throw `ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxyId` to `cloneProfile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`openProfile` first), `SETTING_FIXED` (`osType` can't be changed), `EXTENSION_NOT_FOUND` or `EXTENSION_LIMIT`. A timezone or language that does not match the exit country can look unusual to a site: leave them on automatic unless you need them. An extension is visible to sites that look for it and can open its own welcome tab when the browser starts. `getProfile` also returns `last_tabs`, the tabs `startup: "restore"` reopens. `listIdentities()`, `createAgent({ persona })` and `openSession()` are older names for the same thing and keep working. The CLI has `browsa profiles list|create|get|open|close|rename|notes|delete|runs|live|tags|tag|untag|favorite|unfavorite|clone|location|update|cookies|bulk` and `browsa extensions list|add|delete`; `browsa identities` stays.
 
 | Method | Endpoint |
 |---|---|
-| `createProfile({ name?, notes?, tags?, favorite?, ...createAgent options })` | `POST /v1/profiles` |
+| `createProfile({ name?, notes?, tags?, favorite?, timezone?, languages?, startup?, extensions?, ...createAgent options })` | `POST /v1/profiles` |
 | `listProfiles({ includeDeleted?, limit?, status?, tag?, favorite? })` | `GET /v1/profiles` |
 | `profileTags()` | `GET /v1/profiles/tags` |
 | `bulkProfiles(ids, action, { tags? })` | `POST /v1/profiles/bulk` |
 | `cloneProfile(id, { name?, tags?, proxy?, proxyId? })` | `POST /v1/profiles/{id}/clone` |
 | `getProfile(id)` | `GET /v1/profiles/{id}` |
-| `updateProfile(id, { name?, notes?, tags?, favorite?, proxy?, proxyId?, country? })` | `PATCH /v1/profiles/{id}` |
+| `updateProfile(id, { name?, notes?, tags?, favorite?, proxy?, proxyId?, country?, initialUrl?, screenResolution?, webrtcMode?, geolocationMode?, geolocationData?, mediaDevicesMode?, portScanProtection?, captcha?, timezone?, languages?, startup?, extensions? })` | `PATCH /v1/profiles/{id}` |
 | `deleteProfile(id)` | `DELETE /v1/profiles/{id}` |
 | `openProfile(id, { startUrl?, country?, ttl?, untilStopped?, idleTimeout?, restart? })` | `POST /v1/profiles/{id}/sessions` |
 | `closeProfile(id)` | `DELETE /v1/profiles/{id}/sessions` |
 | `profileRuns(id, { limit? })` | `GET /v1/profiles/{id}/sessions` |
 | `profileLive(id, { scope?, ttlSeconds? })` | `POST /v1/profiles/{id}/live` |
+| `profileCookies(id, { domain? })` | `GET /v1/profiles/{id}/cookies` |
+| `importProfileCookies(id, cookies \| cookiesTxt)` | `POST /v1/profiles/{id}/cookies` |
+| `listExtensions()` | `GET /v1/extensions` |
+| `addExtension({ storeUrl } \| { file, filename? })` | `POST /v1/extensions` |
+| `deleteExtension(id)` | `DELETE /v1/extensions/{id}` |
 
 ## Saved LLM keys
 

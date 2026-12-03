@@ -19,6 +19,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from typing import Any, AsyncIterator, Iterable, Iterator, List, Optional, Union
 
 from . import errors
@@ -84,8 +85,10 @@ class _Transport:
         timeout: Optional[float] = None,
         extra_headers: Optional[dict] = None,
         raw: bool = False,
+        file: Optional[tuple] = None,
     ) -> Any:
-        """raw=True returns the response body as bytes whatever its
+        """``file=(field, filename, bytes)`` sends a multipart/form-data
+        upload instead of a JSON body. raw=True returns the response body as bytes whatever its
         Content-Type (file downloads: a .json output file stays bytes)."""
         url = f"{self.base_url}{path}"
         if query:
@@ -100,6 +103,15 @@ class _Transport:
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
+        if file is not None:
+            field, filename, content = file
+            boundary = "browsa" + uuid.uuid4().hex
+            safe_name = str(filename).replace('"', "").replace("\r", "").replace("\n", "")
+            data = (
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{safe_name}\"\r\n"
+                "Content-Type: application/octet-stream\r\n\r\n"
+            ).encode("utf-8") + bytes(content) + f"\r\n--{boundary}--\r\n".encode("utf-8")
+            headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
         if extra_headers:
             # Caller-provided headers (e.g. Idempotency-Key) take priority
             # but never overwrite auth — silently drop X-API-Key overrides.
@@ -1993,6 +2005,10 @@ class Client:
                        captcha: Optional[str] = None,
                        tags: Optional[list[str]] = None,
                        favorite: Optional[bool] = None,
+                       timezone: Optional[str] = None,
+                       languages: Any = None,
+                       startup: Optional[str] = None,
+                       extensions: Optional[list[str]] = None,
                        idempotency_key: Optional[str] = None,
                        **opts: Any) -> dict:
         """POST /v1/profiles: create a saved profile and open its first
@@ -2001,8 +2017,13 @@ class Client:
         30 days. ``name`` (up to 80 characters) and ``notes`` (up to 1500)
         can be changed later with update_profile(). ``tags`` (up to 10, each
         1 to 24 characters) and ``favorite`` set the labels and the star. The
-        other options are those of create_agent(). The older way is
-        create_agent(persona=...)."""
+        other options are those of create_agent(). ``timezone`` (an IANA name,
+        or ``"auto"``, the default, to follow the exit country), ``languages``
+        (1 to 6 tags, most preferred first; ``[]`` or ``"auto"`` follows the
+        exit country), ``startup`` (``"start_page"`` or ``"restore"``) and
+        ``extensions`` (up to 5 ids from list_extensions()) are saved with the
+        profile. A timezone or language that does not match the exit country
+        can look unusual to a site. The older way is create_agent(persona=...)."""
         body: dict = {}
         for k, v in {
             "name": name, "notes": notes, "country": country, "os_type": os_type,
@@ -2011,7 +2032,8 @@ class Client:
             "geolocation_data": geolocation_data, "media_devices_mode": media_devices_mode,
             "port_scan_protection": port_scan_protection, "proxy": proxy,
             "proxy_id": proxy_id, "idle_timeout": idle_timeout, "captcha": captcha,
-            "tags": tags, "favorite": favorite,
+            "tags": tags, "favorite": favorite, "timezone": timezone,
+            "languages": languages, "startup": startup, "extensions": extensions,
         }.items():
             if v is not None:
                 body[k] = v
@@ -2082,7 +2104,19 @@ class Client:
                        notes: Optional[str] = None, tags: Optional[list[str]] = None,
                        favorite: Optional[bool] = None, proxy: Any = _UNSET,
                        proxy_id: Optional[str] = None,
-                       country: Optional[str] = None) -> dict:
+                       country: Optional[str] = None,
+                       initial_url: Optional[str] = None,
+                       screen_resolution: Optional[str] = None,
+                       webrtc_mode: Optional[str] = None,
+                       geolocation_mode: Optional[str] = None,
+                       geolocation_data: Optional[str] = None,
+                       media_devices_mode: Optional[str] = None,
+                       port_scan_protection: Optional[str] = None,
+                       captcha: Optional[str] = None,
+                       timezone: Optional[str] = None,
+                       languages: Any = None,
+                       startup: Optional[str] = None,
+                       extensions: Optional[list[str]] = None) -> dict:
         """PATCH /v1/profiles/:id: set any of ``name``, ``notes``, ``tags``
         (replaces the whole list; ``[]`` clears it) and ``favorite``. A field
         you leave out stays; an empty string clears name or notes. Free.
@@ -2092,7 +2126,19 @@ class Client:
         saved proxy) or ``country`` alone (a new country on the proxy
         network). Only while no browser is open (else ProfileError
         SESSION_OPEN: close_profile() first); it applies from the next
-        open_profile(). The answer's ``exit_setting`` shows the new choice."""
+        open_profile(). The answer's ``exit_setting`` shows the new choice.
+
+        Change settings: ``initial_url`` (``""`` clears it), ``screen_resolution``,
+        ``webrtc_mode``, ``geolocation_mode``, ``geolocation_data``,
+        ``media_devices_mode``, ``port_scan_protection``, ``captcha``,
+        ``timezone`` (IANA name or ``"auto"``), ``languages`` (1 to 6 tags, or
+        ``[]``/``"auto"``), ``startup`` (``"start_page"`` or ``"restore"``) and
+        ``extensions`` (replaces the list with up to 5 ids from
+        list_extensions(); ``[]`` removes them all). Same terms as a location
+        change: SESSION_OPEN while a browser is open, applied from the next
+        open_profile(). ``os_type`` can't be changed (ProfileError
+        SETTING_FIXED). A timezone or language that does not match the exit
+        country can look unusual to a site."""
         body: dict = {}
         if name is not None:
             body["name"] = name
@@ -2108,8 +2154,17 @@ class Client:
             body["proxy_id"] = proxy_id
         if country is not None:
             body["country"] = country
+        for k, v in {
+            "initial_url": initial_url, "screen_resolution": screen_resolution, "webrtc_mode": webrtc_mode,
+            "geolocation_mode": geolocation_mode, "geolocation_data": geolocation_data,
+            "media_devices_mode": media_devices_mode, "port_scan_protection": port_scan_protection,
+            "captcha": captcha, "timezone": timezone, "languages": languages, "startup": startup,
+            "extensions": extensions,
+        }.items():
+            if v is not None:
+                body[k] = v
         if not body:
-            raise ValueError("update_profile: pass at least one of name, notes, tags, favorite, proxy, proxy_id, country")
+            raise ValueError("update_profile: pass at least one field to change (name, notes, tags, favorite, proxy, proxy_id, country or a setting)")
         return self._t.request("PATCH", f"/v1/profiles/{profile_id}", body=body)
 
     def delete_profile(self, profile_id: str) -> None:
@@ -2172,6 +2227,55 @@ class Client:
         if ttl_seconds is not None:
             body["ttl_seconds"] = ttl_seconds
         return self._t.request("POST", f"/v1/profiles/{profile_id}/live", body=body)
+
+    def profile_cookies(self, profile_id: str, *, domain: Optional[str] = None) -> dict:
+        """GET /v1/profiles/:id/cookies: the cookies of the browser open on
+        the profile: ``{"cookies": [Cookie, ...], "count": n}``. ``domain``
+        keeps that domain and its subdomains. Needs an open browser
+        (ProfileError NO_OPEN_SESSION)."""
+        body = self._t.request("GET", f"/v1/profiles/{_q(profile_id)}/cookies", query={"domain": domain}) or {}
+        cookies = body.get("cookies") or []
+        return {"cookies": cookies, "count": body.get("count", len(cookies))}
+
+    def import_profile_cookies(self, profile_id: str, cookies: Any) -> dict:
+        """POST /v1/profiles/:id/cookies: set cookies in the browser open on
+        the profile. Pass a list of cookies (this API's shape or a browser
+        cookie export) or the text of a cookies.txt file (Netscape format) as a
+        string. Cookies that can't be used are listed in ``skipped``; the
+        others are set: ``{"imported": n, "skipped": [{"index", "name",
+        "reason"}]}``. At most 5000 cookies and 4 MB. Needs an open browser
+        (ProfileError NO_OPEN_SESSION)."""
+        body = {"format": "netscape", "text": cookies} if isinstance(cookies, str) else {"cookies": cookies}
+        r = self._t.request("POST", f"/v1/profiles/{_q(profile_id)}/cookies", body=body) or {}
+        return {"imported": r.get("imported", 0), "skipped": r.get("skipped") or []}
+
+    def list_extensions(self) -> list[dict]:
+        """GET /v1/extensions: the workspace's extension library (at most 20)."""
+        body = self._t.request("GET", "/v1/extensions") or {}
+        return body.get("extensions") or []
+
+    def add_extension(self, *, store_url: Optional[str] = None, file: Any = None,
+                      filename: Optional[str] = None) -> dict:
+        """POST /v1/extensions: add an extension to the library, from the
+        Chrome Web Store (``store_url``) or as a zip (``file``: a path, or the
+        zip's bytes with ``filename``; at most 20 MB). Attach it to a profile
+        with update_profile(id, extensions=[...])."""
+        if (store_url is None) == (file is None):
+            raise ValueError("add_extension: pass store_url or file, not both")
+        if store_url is not None:
+            return self._t.request("POST", "/v1/extensions", body={"store_url": store_url})
+        if isinstance(file, (bytes, bytearray)):
+            content, name = bytes(file), filename or "extension.zip"
+        else:
+            with open(file, "rb") as fh:
+                content = fh.read()
+            name = filename or os.path.basename(str(file))
+        return self._t.request("POST", "/v1/extensions", file=("file", name, content))
+
+    def delete_extension(self, extension_id: str) -> None:
+        """DELETE /v1/extensions/:id: removes it from the library and from
+        every profile it was attached to."""
+        self._t.request("DELETE", f"/v1/extensions/{_q(extension_id)}")
 
     def list_identities(self) -> list[dict]:
         """GET /v1/agents: every browser, saved profiles and recent temporary
@@ -2491,6 +2595,21 @@ class AsyncClient:
 
     async def delete_profile(self, profile_id: str) -> None:
         await asyncio.to_thread(self._sync.delete_profile, profile_id)
+
+    async def profile_cookies(self, profile_id: str, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.profile_cookies, profile_id, **kw)
+
+    async def import_profile_cookies(self, profile_id: str, cookies: Any) -> dict:
+        return await asyncio.to_thread(self._sync.import_profile_cookies, profile_id, cookies)
+
+    async def list_extensions(self) -> list[dict]:
+        return await asyncio.to_thread(self._sync.list_extensions)
+
+    async def add_extension(self, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.add_extension, **kw)
+
+    async def delete_extension(self, extension_id: str) -> None:
+        await asyncio.to_thread(self._sync.delete_extension, extension_id)
 
     async def list_identities(self) -> list[dict]:
         return await asyncio.to_thread(self._sync.list_identities)

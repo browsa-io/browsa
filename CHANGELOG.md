@@ -2,6 +2,22 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.12.0 (npm `browsa` and PyPI `browsa`), 0.13.0 (`@browsa/mcp`), 2026-12-03
+
+No breaking change. Every existing method, tool, command and name works as before. Saved profiles gain editable settings, timezone and languages, reopening the last tabs, cookies and extensions. All are free of charge.
+
+### Added
+
+- npm `browsa`: `updateProfile` takes `initialUrl`, `screenResolution`, `webrtcMode`, `geolocationMode`, `geolocationData`, `mediaDevicesMode`, `portScanProtection`, `captcha`, `timezone`, `languages`, `startup` and `extensions` (only while no browser is open; applies from the next open). `createProfile` takes `timezone`, `languages`, `startup` and `extensions`. New methods `profileCookies(id, { domain })`, `importProfileCookies(id, cookies | cookiesTxt)`, `listExtensions()`, `addExtension({ storeUrl } | { file })` and `deleteExtension(id)`. Types `Cookie`, `CookieImportResult`, `Extension`, `ExtensionRef`, `ProfileStartup`; `ProfileFields` has `timezone`, `languages`, `startup`, `extensions` and `last_tabs`. `PROFILE_ERROR_CODES` adds `SETTING_FIXED`, `EXTENSION_NOT_FOUND` and `EXTENSION_LIMIT`.
+- PyPI `browsa`: the same on `Client` and `AsyncClient`: `update_profile(initial_url=, screen_resolution=, webrtc_mode=, geolocation_mode=, geolocation_data=, media_devices_mode=, port_scan_protection=, captcha=, timezone=, languages=, startup=, extensions=)`, `create_profile(timezone=, languages=, startup=, extensions=)`, `profile_cookies`, `import_profile_cookies`, `list_extensions`, `add_extension(store_url= | file=)`, `delete_extension`. Typed dicts `Cookie`, `CookieImportResult`, `Extension`, `ExtensionRef`.
+- CLI: `browsa profiles update <id> [--timezone ... --languages ... --startup ... --extensions ... --resolution ... --url ...]`, `browsa profiles cookies export <id> [--domain d] [--out file]`, `browsa profiles cookies import <id> <file>` (JSON or cookies.txt), `browsa extensions list|add|delete`; `profiles create` takes `--timezone`, `--languages`, `--startup`, `--extensions`.
+- `@browsa/mcp`: `profile_cookies`, `import_profile_cookies`, `list_extensions` and `add_extension` in the `profiles` group (now thirteen tools; `BROWSA_MCP_TOOLS=all` lists 50). `update_profile` takes the settings above; `create_profile` takes `timezone`, `languages`, `startup` and `extensions`. The default ten tools cost what they did.
+
+### Notes
+
+- A timezone or language that does not match the exit country can look unusual to a site. Automatic (the default) follows the exit country.
+- An extension is visible to sites that look for it and can open its own welcome tab when the browser starts.
+
 ## 0.11.0 (npm `browsa` and PyPI `browsa`), 0.12.0 (`@browsa/mcp`), 2026-12-03
 
 No breaking change. Every existing method, tool, command and name works as before. The SDKs now cover all of `/v1/profiles`.

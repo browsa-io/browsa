@@ -663,8 +663,12 @@ class ProfileFields(TypedDict, total=False):
     "profile" (a saved profile) or "temporary" (every other browser); the
     rest are on saved profiles only: ``name`` (empty when none), ``notes``
     (free text), ``tags`` (up to 10, sorted), ``favorite`` (starred),
-    ``exit_setting`` (ExitSetting or None for an old profile) and
-    ``open_session`` (OpenSession or None)."""
+    ``exit_setting`` (ExitSetting or None for an old profile),
+    ``open_session`` (OpenSession or None), ``timezone`` ("auto" follows the
+    exit country), ``languages`` ([] follows the exit country), ``startup``
+    ("start_page" or "restore"), ``extensions`` (list of ExtensionRef) and,
+    from ``get_profile()``, ``last_tabs`` (the http(s) addresses of the tabs
+    open when its browser was last stopped)."""
     kind: str
     name: str
     notes: str
@@ -672,6 +676,53 @@ class ProfileFields(TypedDict, total=False):
     favorite: bool
     exit_setting: Optional[ExitSetting]
     open_session: Optional[OpenSession]
+    timezone: str
+    languages: list
+    startup: str
+    extensions: list
+    last_tabs: list
+
+
+class ExtensionRef(TypedDict, total=False):
+    """An extension a saved profile loads (``extensions`` on a profile)."""
+    id: str
+    name: str
+    version: str
+
+
+class Extension(TypedDict, total=False):
+    """An extension in the workspace library (``list_extensions()``)."""
+    id: str
+    name: str
+    version: str
+    size_bytes: int
+    created_at: str
+
+
+class Cookie(TypedDict, total=False):
+    """One cookie as ``profile_cookies()`` returns it and
+    ``import_profile_cookies()`` takes it. ``expires`` is Unix seconds; 0 is a
+    session cookie. ``same_site`` is strict, lax, none or unspecified."""
+    name: str
+    value: str
+    domain: str
+    path: str
+    expires: int
+    http_only: bool
+    secure: bool
+    same_site: str
+
+
+class CookieSkipped(TypedDict, total=False):
+    index: int
+    name: str
+    reason: str
+
+
+class CookieImportResult(TypedDict):
+    """What ``import_profile_cookies()`` returns."""
+    imported: int
+    skipped: list
 
 
 class ProfileTag(TypedDict):

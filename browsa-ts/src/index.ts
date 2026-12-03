@@ -1153,6 +1153,40 @@ export interface ProfileBulkResult {
 /** The action of bulkProfiles(). There is no bulk open. */
 export type ProfileBulkAction = "close" | "delete" | "tag" | "untag" | "favorite" | "unfavorite";
 
+/** How a new browser on a saved profile starts: "start_page" (default) or "restore" (reopen the tabs of the last session). */
+export type ProfileStartup = "start_page" | "restore";
+
+/** An extension a saved profile loads (`extensions` on a profile). */
+export interface ExtensionRef { id: string; name?: string; version?: string }
+
+/** An extension in the workspace library (listExtensions()). */
+export interface Extension {
+  id: string;
+  name: string;
+  version?: string;
+  size_bytes?: number;
+  created_at?: string;
+}
+
+/** One cookie, as profileCookies() returns it and importProfileCookies() takes it. `expires` is Unix seconds; 0 is a session cookie. */
+export interface Cookie {
+  name: string;
+  value: string;
+  domain: string;
+  path?: string;
+  expires?: number;
+  http_only?: boolean;
+  secure?: boolean;
+  same_site?: "strict" | "lax" | "none" | "unspecified";
+  [k: string]: any;
+}
+
+/** What importProfileCookies() answers. Skipped cookies are listed with the reason; the others are set. */
+export interface CookieImportResult {
+  imported: number;
+  skipped: Array<{ index: number; name?: string; reason: string }>;
+}
+
 /** The fields a saved profile adds to a browser object. */
 export interface ProfileFields {
   /** "profile" for a saved profile, "temporary" for every other browser. */
@@ -1169,6 +1203,16 @@ export interface ProfileFields {
   exit_setting?: ExitSetting | null;
   /** The session open now, or null. */
   open_session?: OpenSession | null;
+  /** The browser's own timezone; "auto" follows the exit country. */
+  timezone?: string;
+  /** The browser's own languages; [] follows the exit country. */
+  languages?: string[];
+  /** What a new browser opens. */
+  startup?: ProfileStartup;
+  /** The library extensions its browsers load. */
+  extensions?: ExtensionRef[];
+  /** getProfile() only: the http(s) addresses of the tabs open when its browser was last stopped (up to 10). What startup "restore" reopens. */
+  last_tabs?: string[];
 }
 
 /** A saved profile as the API returns it. */
@@ -1213,6 +1257,14 @@ export interface CreateProfileOptions {
   mediaDevicesMode?: string; portScanProtection?: string;
   proxy?: Proxy; proxyId?: string;
   captcha?: "auto" | "off";
+  /** An IANA timezone name, or "auto" (default) to follow the exit country. A timezone that does not match the exit country can look unusual to a site. */
+  timezone?: string;
+  /** 1 to 6 language tags, most preferred first; [] or "auto" (default) follows the exit country. */
+  languages?: string[] | "auto";
+  /** "start_page" (default) or "restore". */
+  startup?: ProfileStartup;
+  /** Up to 5 ids from listExtensions(), loaded by the profile's browsers. */
+  extensions?: string[];
   /** Sent as the Idempotency-Key header: a retry with the same key does not charge twice. */
   idempotencyKey?: string;
   [k: string]: any;
@@ -1257,6 +1309,24 @@ export interface UpdateProfileOptions {
   proxyId?: string;
   /** Alone: a new country on the profile's proxy network. */
   country?: string;
+  /** The start page; "" clears it. */
+  initialUrl?: string;
+  /** WIDTHxHEIGHT, mobile-iphone or mobile-android-pixel; "" for the default. */
+  screenResolution?: string;
+  webrtcMode?: "masked" | "real" | "disabled" | "";
+  geolocationMode?: "prompt" | "allow" | "block" | "";
+  /** "lat,lng"; "" for the default. */
+  geolocationData?: string;
+  mediaDevicesMode?: "masked" | "real" | "";
+  portScanProtection?: "masked" | "real" | "";
+  captcha?: "auto" | "off";
+  /** An IANA timezone name, or "auto" to follow the exit country. A timezone that does not match the exit country can look unusual to a site. */
+  timezone?: string;
+  /** 1 to 6 language tags, most preferred first; [] or "auto" follows the exit country. */
+  languages?: string[] | "auto";
+  startup?: ProfileStartup;
+  /** Replaces the list with up to 5 ids from listExtensions(); [] removes them all. */
+  extensions?: string[];
 }
 
 /** Options for cloneProfile(). */
@@ -2490,7 +2560,7 @@ export class Client {
   private async request<T = unknown>(
     method: string,
     path: string,
-    opts: { body?: unknown; query?: Record<string, unknown>; timeoutMs?: number; extraHeaders?: Record<string, string> } = {},
+    opts: { body?: unknown; form?: FormData; query?: Record<string, unknown>; timeoutMs?: number; extraHeaders?: Record<string, string> } = {},
   ): Promise<T> {
     let url = `${this.baseUrl}${path}`;
     if (opts.query) {
@@ -2519,7 +2589,7 @@ export class Client {
         method,
         signal: ctrl.signal,
         headers: merged,
-        body: opts.body != null ? JSON.stringify(snakeCaseTopLevelKeys(opts.body)) : undefined,
+        body: opts.form ?? (opts.body != null ? JSON.stringify(snakeCaseTopLevelKeys(opts.body)) : undefined),
       });
     } catch (e: any) {
       if (e.name === "AbortError") {
@@ -3572,6 +3642,13 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
    * alone. Only while no browser is open (else ProfileError SESSION_OPEN:
    * closeProfile() first); it applies from the next openProfile(). The answer's
    * `exit_setting` shows the new choice.
+   *
+   * Change settings: `initialUrl`, `screenResolution`, `webrtcMode`,
+   * `geolocationMode`, `geolocationData`, `mediaDevicesMode`,
+   * `portScanProtection`, `captcha`, `timezone`, `languages`, `startup` and
+   * `extensions`, on the same terms (SESSION_OPEN while a browser is open;
+   * applies from the next openProfile()). `osType` can't be changed: the API
+   * answers ProfileError SETTING_FIXED.
    */
   async updateProfile(profileId: string, opts: UpdateProfileOptions): Promise<Profile> {
     const body: Record<string, any> = {};
@@ -3582,6 +3659,16 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     if (opts.proxy !== undefined) body.proxy = opts.proxy;
     if (opts.proxyId !== undefined) body.proxy_id = opts.proxyId;
     if (opts.country !== undefined) body.country = opts.country;
+    const settings: Record<string, string> = {
+      initialUrl: "initial_url", screenResolution: "screen_resolution", webrtcMode: "webrtc_mode",
+      geolocationMode: "geolocation_mode", geolocationData: "geolocation_data",
+      mediaDevicesMode: "media_devices_mode", portScanProtection: "port_scan_protection",
+      captcha: "captcha", timezone: "timezone", languages: "languages", startup: "startup", extensions: "extensions",
+    };
+    for (const [k, wire] of Object.entries(settings)) {
+      const v = (opts as Record<string, unknown>)[k];
+      if (v !== undefined) body[wire] = v;
+    }
     return this.request("PATCH", `/v1/profiles/${encodeURIComponent(profileId)}`, { body });
   }
 
@@ -3629,6 +3716,56 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     if (opts.scope != null) body.scope = opts.scope;
     if (opts.ttlSeconds != null) body.ttl_seconds = opts.ttlSeconds;
     return this.request<LiveLink>("POST", `/v1/profiles/${encodeURIComponent(profileId)}/live`, { body });
+  }
+
+  /**
+   * GET /v1/profiles/{id}/cookies: the cookies of the browser open on the
+   * profile. `domain` keeps that domain and its subdomains. Needs an open
+   * browser (ProfileError NO_OPEN_SESSION).
+   */
+  async profileCookies(profileId: string, opts: { domain?: string } = {}): Promise<{ cookies: Cookie[]; count: number }> {
+    const r = await this.request<{ cookies?: Cookie[]; count?: number }>(
+      "GET", `/v1/profiles/${encodeURIComponent(profileId)}/cookies`, { query: { domain: opts.domain } });
+    const cookies = r.cookies ?? [];
+    return { cookies, count: r.count ?? cookies.length };
+  }
+
+  /**
+   * POST /v1/profiles/{id}/cookies: set cookies in the browser open on the
+   * profile. Pass a list of cookies (this API's shape or a browser cookie
+   * export) or the text of a cookies.txt file (Netscape format). Cookies that
+   * can't be used are listed in `skipped`; the others are set. At most 5000
+   * cookies and 4 MB. Needs an open browser (ProfileError NO_OPEN_SESSION).
+   */
+  async importProfileCookies(profileId: string, cookies: Cookie[] | Record<string, any>[] | string): Promise<CookieImportResult> {
+    const body = typeof cookies === "string" ? { format: "netscape", text: cookies } : { cookies };
+    const r = await this.request<Partial<CookieImportResult>>("POST", `/v1/profiles/${encodeURIComponent(profileId)}/cookies`, { body });
+    return { imported: r.imported ?? 0, skipped: r.skipped ?? [] };
+  }
+
+  /** GET /v1/extensions: the workspace's extension library (at most 20). */
+  async listExtensions(): Promise<Extension[]> {
+    const r = await this.request<{ extensions?: Extension[] }>("GET", "/v1/extensions");
+    return r.extensions || [];
+  }
+
+  /**
+   * POST /v1/extensions: add an extension to the library, from the Chrome Web
+   * Store (`{ storeUrl }`) or as a zip (`{ file }`, a Blob or File, at most
+   * 20 MB). Attach it to a profile with updateProfile(id, { extensions }).
+   */
+  async addExtension(opts: { storeUrl: string } | { file: Blob; filename?: string }): Promise<Extension> {
+    if ("storeUrl" in opts) {
+      return this.request("POST", "/v1/extensions", { body: { store_url: opts.storeUrl } });
+    }
+    const form = new FormData();
+    form.append("file", opts.file, opts.filename ?? (opts.file as File).name ?? "extension.zip");
+    return this.request("POST", "/v1/extensions", { form });
+  }
+
+  /** DELETE /v1/extensions/{id}: removes it from the library and from every profile it was attached to. */
+  async deleteExtension(extensionId: string): Promise<void> {
+    await this.request("DELETE", `/v1/extensions/${encodeURIComponent(extensionId)}`);
   }
 
   /**

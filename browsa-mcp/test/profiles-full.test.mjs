@@ -32,7 +32,7 @@ describe("profiles group, full coverage", () => {
   });
   after(() => { mcp?.kill(); api?.close(); });
 
-  test("the group has nine tools; clone and bulk are annotated and not in the default ten", async () => {
+  test("the group has these tools; clone and bulk are annotated and not in the default ten", async () => {
     const { result } = await mcp.rpc("tools/list", {});
     const names = result.tools.map((t) => t.name);
     assert.ok(names.includes("clone_profile") && names.includes("bulk_profiles"));

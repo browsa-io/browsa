@@ -63,25 +63,37 @@ bad = [r for r in res if not r["ok"]]            # one result per id; check ok
 shop = c.list_profiles(tag="shop", favorite=True, limit=20)
 runs = c.profile_runs(p["id"])                   # {"sessions": [...], "total": n}, newest first
 profiles = c.list_profiles(include_deleted=False)
+c.close_profile(p["id"])                         # settings, like a location change, need no open browser
+c.update_profile(p["id"], screen_resolution="1440x900", timezone="Europe/Berlin", languages=["de-DE", "de", "en"], startup="restore")   # applies from the next open; "auto" or [] follows the exit country
+c.open_profile(p["id"])
+cookies = c.profile_cookies(p["id"], domain="example.com")["cookies"]   # needs an open browser
+res = c.import_profile_cookies(p["id"], cookies)                         # a list, a browser export, or cookies.txt text; res["imported"], res["skipped"]
+ext = c.add_extension(store_url="https://chromewebstore.google.com/detail/<name>/<id>")   # or file="extension.zip"
+c.update_profile(p["id"], extensions=[ext["id"]])   # loaded from the next open (up to 5); list_extensions(), delete_extension(id)
 c.delete_profile(p["id"])                        # for good, with its cookies
 ```
 
-`AsyncClient` has the same methods. Every browser dict has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (None when none is open). Conflicts raise `browsa.ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxy_id` to `clone_profile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`open_profile` first). `list_identities()`, `create_agent(persona=...)` and `open_session()` are older names for the same thing and keep working.
+`AsyncClient` has the same methods. Every browser dict has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (None when none is open). Conflicts raise `browsa.ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxy_id` to `clone_profile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`open_profile` first), `SETTING_FIXED` (`os_type` can't be changed), `EXTENSION_NOT_FOUND` or `EXTENSION_LIMIT`. A timezone or language that does not match the exit country can look unusual to a site: leave them on automatic unless you need them. An extension is visible to sites that look for it and can open its own welcome tab when the browser starts. `get_profile` also returns `last_tabs`, the tabs `startup="restore"` reopens. `list_identities()`, `create_agent(persona=...)` and `open_session()` are older names for the same thing and keep working.
 
 | Method | Endpoint |
 |---|---|
-| `create_profile(*, name=None, notes=None, tags=None, favorite=None, **create_agent options)` | `POST /v1/profiles` |
+| `create_profile(*, name=None, notes=None, tags=None, favorite=None, timezone=None, languages=None, startup=None, extensions=None, **create_agent options)` | `POST /v1/profiles` |
 | `list_profiles(*, include_deleted=False, limit=None, status=None, tag=None, favorite=None)` | `GET /v1/profiles` |
 | `profile_tags()` | `GET /v1/profiles/tags` |
 | `bulk_profiles(ids, action, *, tags=None)` | `POST /v1/profiles/bulk` |
 | `clone_profile(profile_id, *, name=None, tags=None, proxy=..., proxy_id=None)` | `POST /v1/profiles/{id}/clone` |
 | `get_profile(profile_id)` | `GET /v1/profiles/{id}` |
-| `update_profile(profile_id, *, name=None, notes=None, tags=None, favorite=None, proxy=..., proxy_id=None, country=None)` | `PATCH /v1/profiles/{id}` |
+| `update_profile(profile_id, *, name=None, notes=None, tags=None, favorite=None, proxy=..., proxy_id=None, country=None, initial_url=None, screen_resolution=None, webrtc_mode=None, geolocation_mode=None, geolocation_data=None, media_devices_mode=None, port_scan_protection=None, captcha=None, timezone=None, languages=None, startup=None, extensions=None)` | `PATCH /v1/profiles/{id}` |
 | `delete_profile(profile_id)` | `DELETE /v1/profiles/{id}` |
 | `open_profile(profile_id, *, start_url=None, country=None, ttl=None, until_stopped=False, idle_timeout=None, restart=False)` | `POST /v1/profiles/{id}/sessions` |
 | `close_profile(profile_id)` | `DELETE /v1/profiles/{id}/sessions` |
 | `profile_runs(profile_id, *, limit=None)` | `GET /v1/profiles/{id}/sessions` |
 | `profile_live(profile_id, *, scope=None, ttl_seconds=None)` | `POST /v1/profiles/{id}/live` |
+| `profile_cookies(profile_id, *, domain=None)` | `GET /v1/profiles/{id}/cookies` |
+| `import_profile_cookies(profile_id, cookies)` | `POST /v1/profiles/{id}/cookies` |
+| `list_extensions()` | `GET /v1/extensions` |
+| `add_extension(*, store_url=None, file=None, filename=None)` | `POST /v1/extensions` |
+| `delete_extension(extension_id)` | `DELETE /v1/extensions/{id}` |
 
 ## Saved LLM keys
 

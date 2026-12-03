@@ -8,8 +8,28 @@ const ID = { type: "string", description: "The profile id (agt_..., from list_pr
 
 export const PROFILE_TOOLS = [
   "list_profiles", "create_profile", "open_profile", "close_profile", "update_profile", "delete_profile", "profile_runs",
-  "clone_profile", "bulk_profiles",
+  "clone_profile", "bulk_profiles", "profile_cookies", "import_profile_cookies", "list_extensions", "add_extension",
 ];
+
+const TIMEZONE = {
+  type: "string",
+  description: "An IANA timezone such as \"Europe/Berlin\", or \"auto\" (default) to follow the exit country. One that does not match the exit country can look unusual to a site.",
+} as const;
+
+const LANGUAGES = {
+  type: "array", items: { type: "string" }, maxItems: 6,
+  description: "1 to 6 language tags, most preferred first, e.g. [\"de-DE\", \"de\", \"en\"]. [] (default) follows the exit country; a mismatch can look unusual to a site.",
+} as const;
+
+const STARTUP = {
+  type: "string", enum: ["start_page", "restore"],
+  description: "\"start_page\" (default) or \"restore\": reopen the tabs of the last session (up to 10).",
+} as const;
+
+const EXTENSIONS = {
+  type: "array", items: { type: "string" }, maxItems: 5,
+  description: "Extension ids from list_extensions, loaded at the next open. Replaces the list; [] removes them all. Sites that look for extensions can see them.",
+} as const;
 
 const TAGS = {
   type: "array", items: { type: "string" }, maxItems: 10,
@@ -63,6 +83,10 @@ export const profileTools = [
         country: { type: "string", description: "ISO-2 country, e.g. \"us\". Takes effect only with a proxy." },
         os_type: { type: "string", description: "Operating system the browser presents, e.g. \"linux\", \"macos\", \"windows\"." },
         captcha: { type: "string", enum: ["auto", "off"], description: "\"auto\" (default): Browsa solves captcha widgets in this browser by itself, charged per solve. \"off\": it never touches the browser." },
+        timezone: TIMEZONE,
+        languages: LANGUAGES,
+        startup: STARTUP,
+        extensions: EXTENSIONS,
         proxy: {
           type: "object",
           description:
@@ -102,8 +126,10 @@ export const profileTools = [
   {
     name: "update_profile",
     description:
-      "Change a saved profile: name, notes, tags (replaces the whole list; [] clears it), favorite, or location (where its next browser leaves from). " +
-      "A field you leave out stays as it is, and an empty string clears name or notes. Changing the location needs no open browser. Free.",
+      "Change a saved profile: name, notes, tags (replaces the whole list; [] clears it), favorite, location (where its next browser leaves from), " +
+      "or its settings: start_page, screen, webrtc, geolocation, media devices, port scan protection, captcha, timezone, languages, startup, extensions. " +
+      "A field you leave out stays as it is, and an empty string clears name or notes. Location and settings need no open browser (409 SESSION_OPEN otherwise) " +
+      "and apply from the next open_profile. The operating system can't be changed (SETTING_FIXED). Free.",
     inputSchema: {
       type: "object",
       required: ["profile_id"],
@@ -114,6 +140,18 @@ export const profileTools = [
         tags: TAGS,
         favorite: { type: "boolean", description: "Star or unstar the profile." },
         location: LOCATION,
+        start_page: { type: "string", description: "The page a new browser opens on; \"\" clears it." },
+        screen_resolution: { type: "string", description: "\"1366x768\", \"mobile-iphone\" or \"mobile-android-pixel\"; \"\" for the default." },
+        webrtc_mode: { type: "string", enum: ["masked", "real", "disabled", ""] },
+        geolocation_mode: { type: "string", enum: ["prompt", "allow", "block", ""] },
+        geolocation_data: { type: "string", description: "\"lat,lng\", e.g. \"52.52,13.40\"; \"\" for the default." },
+        media_devices_mode: { type: "string", enum: ["masked", "real", ""] },
+        port_scan_protection: { type: "string", enum: ["masked", "real", ""] },
+        captcha: { type: "string", enum: ["auto", "off"] },
+        timezone: TIMEZONE,
+        languages: LANGUAGES,
+        startup: STARTUP,
+        extensions: EXTENSIONS,
       },
     },
   },
@@ -168,6 +206,50 @@ export const profileTools = [
       },
     },
   },
+  {
+    name: "profile_cookies",
+    description:
+      "Read the cookies of the browser open on a saved profile (name, value, domain, path, expires, http_only, secure, same_site). " +
+      "Needs an open browser (NO_OPEN_SESSION: open_profile first). The values are secrets: do not repeat them. Free.",
+    inputSchema: {
+      type: "object",
+      required: ["profile_id"],
+      properties: { profile_id: ID, domain: { type: "string", description: "Only this domain and its subdomains, e.g. \"example.com\"." } },
+    },
+  },
+  {
+    name: "import_profile_cookies",
+    description:
+      "Set cookies in the browser open on a saved profile. Send cookies (a list: this API's shape or a browser cookie export) or netscape (the text of a cookies.txt file). " +
+      "At most 5000 cookies and 4 MB. Unusable cookies are skipped and listed with a reason; the rest are set. They are saved with the profile when its browser closes. " +
+      "Needs an open browser (NO_OPEN_SESSION). Free.",
+    inputSchema: {
+      type: "object",
+      required: ["profile_id"],
+      properties: {
+        profile_id: ID,
+        cookies: { type: "array", items: { type: "object" }, maxItems: 5000, description: "Cookies to set." },
+        netscape: { type: "string", description: "The content of a cookies.txt file. Use this or cookies." },
+      },
+    },
+  },
+  {
+    name: "list_extensions",
+    description:
+      "List the workspace's extension library (id, name, version): Chrome extensions a saved profile can load. Attach them with update_profile (extensions). Free.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "add_extension",
+    description:
+      "Add a Chrome extension to the workspace library from a Chrome Web Store address. At most 20. Attach it to a profile with update_profile (extensions); " +
+      "it loads at the next open_profile. Sites that look for extensions can see it, and it may open its own welcome tab when the browser starts. Free.",
+    inputSchema: {
+      type: "object",
+      required: ["store_url"],
+      properties: { store_url: { type: "string", description: "The extension's Chrome Web Store address (.../detail/<name>/<id>)." } },
+    },
+  },
 ];
 
 function ok(payload: unknown) {
@@ -188,6 +270,11 @@ function profileView(a: any) {
     ...(a.tags != null ? { tags: a.tags } : {}),
     ...(a.favorite != null ? { favorite: a.favorite } : {}),
     ...(a.exit_setting != null ? { exit_setting: a.exit_setting } : {}),
+    ...(a.timezone != null ? { timezone: a.timezone } : {}),
+    ...(a.languages != null ? { languages: a.languages } : {}),
+    ...(a.startup != null ? { startup: a.startup } : {}),
+    ...(a.extensions != null ? { extensions: a.extensions } : {}),
+    ...(a.last_tabs != null ? { last_tabs: a.last_tabs } : {}),
     status: a.status,
     open_session: a.open_session ?? null,
     created_at: a.created_at,
@@ -210,7 +297,7 @@ function browserView(a: any) {
 
 export async function callProfiles(name: string, args: Record<string, any>) {
   try {
-    if (!["list_profiles", "create_profile", "bulk_profiles"].includes(name) && !args.profile_id) return fail("profile_id is required");
+    if (!["list_profiles", "create_profile", "bulk_profiles", "list_extensions", "add_extension"].includes(name) && !args.profile_id) return fail("profile_id is required");
     switch (name) {
       case "list_profiles": {
         const q = new URLSearchParams();
@@ -224,7 +311,7 @@ export async function callProfiles(name: string, args: Record<string, any>) {
       }
       case "create_profile": {
         const body: Record<string, unknown> = {};
-        for (const k of ["name", "notes", "tags", "favorite", "country", "os_type", "captcha", "proxy"]) if (args[k] != null) body[k] = args[k];
+        for (const k of ["name", "notes", "tags", "favorite", "country", "os_type", "captcha", "proxy", "timezone", "languages", "startup", "extensions"]) if (args[k] != null) body[k] = args[k];
         return ok(browserView(await apiPost("/v1/profiles", body)));
       }
       case "open_profile": {
@@ -256,7 +343,13 @@ export async function callProfiles(name: string, args: Record<string, any>) {
           else if (typeof loc.country === "string") body.country = loc.country;
           else return fail("location needs network, proxy_id, none or country");
         }
-        if (!Object.keys(body).length) return fail("send name, notes, tags, favorite or location");
+        if (typeof args.start_page === "string") body.initial_url = args.start_page;
+        for (const k of ["screen_resolution", "webrtc_mode", "geolocation_mode", "geolocation_data", "media_devices_mode", "port_scan_protection", "captcha", "timezone", "startup"]) {
+          if (typeof args[k] === "string") body[k] = args[k];
+        }
+        if (Array.isArray(args.languages)) body.languages = args.languages;
+        if (Array.isArray(args.extensions)) body.extensions = args.extensions;
+        if (!Object.keys(body).length) return fail("send name, notes, tags, favorite or location, or a setting");
         return ok(profileView(await apiPatch(`/v1/profiles/${seg(args.profile_id)}`, body)));
       }
       case "clone_profile": {
@@ -271,6 +364,27 @@ export async function callProfiles(name: string, args: Record<string, any>) {
         if (Array.isArray(args.tags)) body.tags = args.tags;
         const r = await apiPost("/v1/profiles/bulk", body);
         return ok({ results: r?.results ?? [] });
+      }
+      case "profile_cookies": {
+        const q = typeof args.domain === "string" && args.domain ? `?domain=${encodeURIComponent(args.domain)}` : "";
+        const r = await apiGet(`/v1/profiles/${seg(args.profile_id)}/cookies${q}`);
+        return ok({ cookies: r?.cookies ?? [], count: r?.count ?? (r?.cookies ?? []).length });
+      }
+      case "import_profile_cookies": {
+        const hasList = Array.isArray(args.cookies);
+        const hasText = typeof args.netscape === "string" && args.netscape !== "";
+        if (hasList === hasText) return fail("send cookies (a list) or netscape (cookies.txt text), not both");
+        const body = hasList ? { cookies: args.cookies } : { format: "netscape", text: args.netscape };
+        const r = await apiPost(`/v1/profiles/${seg(args.profile_id)}/cookies`, body);
+        return ok({ imported: r?.imported ?? 0, skipped: r?.skipped ?? [] });
+      }
+      case "list_extensions": {
+        const r = await apiGet("/v1/extensions");
+        return ok({ extensions: r?.extensions ?? [] });
+      }
+      case "add_extension": {
+        if (typeof args.store_url !== "string" || !args.store_url) return fail("store_url is required");
+        return ok(await apiPost("/v1/extensions", { store_url: args.store_url }));
       }
       case "delete_profile":
         await apiDelete(`/v1/profiles/${seg(args.profile_id)}`);
