@@ -66,6 +66,7 @@ const { sessions, total } = await c.profileRuns(p.id);      // its browser sessi
 const all = await c.listProfiles({ includeDeleted: false });
 await c.closeProfile(p.id);                                  // settings, like a location change, need no open browser
 await c.updateProfile(p.id, { screenResolution: "1440x900", timezone: "Europe/Berlin", languages: ["de-DE", "de", "en"], startup: "restore" });   // applies from the next open; "auto" or [] follows the exit country
+await c.updateProfile(p.id, { matchExit: true });   // clear the pinned timezone and languages so both follow the exit again (resetLocation is the same); createAgent and createProfile take matchExit too
 await c.openProfile(p.id);
 const { cookies } = await c.profileCookies(p.id, { domain: "example.com" });   // needs an open browser
 const { imported, skipped } = await c.importProfileCookies(p.id, cookies);     // a list, a browser export, or cookies.txt text
@@ -78,13 +79,13 @@ Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile 
 
 | Method | Endpoint |
 |---|---|
-| `createProfile({ name?, notes?, tags?, favorite?, timezone?, languages?, startup?, extensions?, ...createAgent options })` | `POST /v1/profiles` |
+| `createProfile({ name?, notes?, tags?, favorite?, timezone?, languages?, matchExit?, startup?, extensions?, ...createAgent options })` | `POST /v1/profiles` |
 | `listProfiles({ includeDeleted?, limit?, status?, tag?, favorite? })` | `GET /v1/profiles` |
 | `profileTags()` | `GET /v1/profiles/tags` |
 | `bulkProfiles(ids, action, { tags? })` | `POST /v1/profiles/bulk` |
 | `cloneProfile(id, { name?, tags?, proxy?, proxyId? })` | `POST /v1/profiles/{id}/clone` |
 | `getProfile(id)` | `GET /v1/profiles/{id}` |
-| `updateProfile(id, { name?, notes?, tags?, favorite?, proxy?, proxyId?, country?, initialUrl?, screenResolution?, webrtcMode?, geolocationMode?, geolocationData?, mediaDevicesMode?, portScanProtection?, captcha?, timezone?, languages?, startup?, extensions? })` | `PATCH /v1/profiles/{id}` |
+| `updateProfile(id, { name?, notes?, tags?, favorite?, proxy?, proxyId?, country?, initialUrl?, screenResolution?, webrtcMode?, geolocationMode?, geolocationData?, mediaDevicesMode?, portScanProtection?, captcha?, timezone?, languages?, startup?, extensions?, matchExit?, resetLocation? })` | `PATCH /v1/profiles/{id}` |
 | `deleteProfile(id)` | `DELETE /v1/profiles/{id}` |
 | `openProfile(id, { startUrl?, country?, ttl?, untilStopped?, idleTimeout?, restart? })` | `POST /v1/profiles/{id}/sessions` |
 | `closeProfile(id)` | `DELETE /v1/profiles/{id}/sessions` |

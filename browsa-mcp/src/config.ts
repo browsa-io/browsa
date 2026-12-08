@@ -1,7 +1,7 @@
 // Settings from the environment and the command line. Nothing here writes
 // a file: the server keeps its state in memory only.
 
-export const VERSION = "0.15.0";
+export const VERSION = "0.16.0";
 
 /** What to say when the API answers 409 PROFILE_IN_USE: one automated job per saved profile at a time. */
 export const PROFILE_IN_USE_TEXT =

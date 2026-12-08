@@ -1613,8 +1613,14 @@ class Client:
                      idle_timeout: Optional[str] = None,
                      captcha: Optional[str] = None,
                      engine: Optional[str] = None,
+                     match_exit: Optional[bool] = None,
                      **opts: Any) -> dict:
         """POST /v1/agents — provision an agent.
+
+        match_exit: True keeps the timezone and languages automatic, so they
+        follow the exit at every launch. Together with a pinned ``timezone``
+        or ``languages`` the API answers 400. Read only where the exit check
+        is switched on.
 
         engine: "chrome" (the default, the Chrome family, driven over CDP) or
         "firefox" (the Firefox family: no CDP; the answer has
@@ -1676,7 +1682,7 @@ class Client:
             "proxy": proxy, "proxy_id": proxy_id,
             "idle_timeout": idle_timeout,
             "captcha": captcha,
-            "engine": engine,
+            "engine": engine, "match_exit": match_exit,
         }.items():
             if v is not None: body[k] = v
         body.update(opts)
@@ -2086,6 +2092,7 @@ class Client:
                        status_label: Optional[str] = None,
                        storage_mode: Optional[str] = None,
                        engine: Optional[str] = None,
+                       match_exit: Optional[bool] = None,
                        idempotency_key: Optional[str] = None,
                        **opts: Any) -> dict:
         """POST /v1/profiles: create a saved profile and open its first
@@ -2108,7 +2115,10 @@ class Client:
         (set_workspace_settings()), a create without one is 409
         PROXY_REQUIRED. ``engine`` ("chrome", the default, or "firefox", the
         Firefox family; see create_agent()) is fixed when the profile is
-        created. The older way is create_agent(persona=...)."""
+        created. ``match_exit=True`` keeps the timezone and languages
+        automatic, so they follow the exit at every launch (400 together
+        with a pinned ``timezone`` or ``languages``; read only where the exit
+        check is switched on). The older way is create_agent(persona=...)."""
         body: dict = {}
         for k, v in {
             "name": name, "notes": notes, "country": country, "os_type": os_type,
@@ -2120,7 +2130,7 @@ class Client:
             "tags": tags, "favorite": favorite, "timezone": timezone,
             "languages": languages, "startup": startup, "extensions": extensions,
             "status_label": status_label, "storage_mode": storage_mode,
-            "engine": engine,
+            "engine": engine, "match_exit": match_exit,
         }.items():
             if v is not None:
                 body[k] = v
@@ -2351,7 +2361,9 @@ class Client:
                        startup: Optional[str] = None,
                        extensions: Optional[list[str]] = None,
                        status_label: Any = _UNSET,
-                       storage_mode: Optional[str] = None) -> dict:
+                       storage_mode: Optional[str] = None,
+                       match_exit: Optional[bool] = None,
+                       reset_location: Optional[bool] = None) -> dict:
         """PATCH /v1/profiles/:id: set any of ``name``, ``notes``, ``tags``
         (replaces the whole list; ``[]`` clears it) and ``favorite``. A field
         you leave out stays; an empty string clears name or notes. Free.
@@ -2377,7 +2389,13 @@ class Client:
 
         ``status_label`` sets the profile's status label (``None`` clears
         it). ``storage_mode`` is "keep" or "clear_on_close" (every browser
-        starts with empty storage) and takes effect at the next open."""
+        starts with empty storage) and takes effect at the next open.
+
+        ``match_exit=True`` or ``reset_location=True`` (the same thing here)
+        clears a pinned timezone and languages so both follow the exit
+        again; the answer then carries ``exit_check``. Together with a pinned
+        ``timezone`` or ``languages`` in the same call the API answers 400.
+        Read only where the exit check is switched on."""
         body: dict = {}
         if status_label is not _UNSET:
             body["status_label"] = status_label
@@ -2402,7 +2420,7 @@ class Client:
             "geolocation_mode": geolocation_mode, "geolocation_data": geolocation_data,
             "media_devices_mode": media_devices_mode, "port_scan_protection": port_scan_protection,
             "captcha": captcha, "timezone": timezone, "languages": languages, "startup": startup,
-            "extensions": extensions,
+            "extensions": extensions, "match_exit": match_exit, "reset_location": reset_location,
         }.items():
             if v is not None:
                 body[k] = v

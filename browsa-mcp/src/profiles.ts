@@ -21,6 +21,11 @@ const TIMEZONE = {
   description: "An IANA timezone such as \"Europe/Berlin\", or \"auto\" (default) to follow the exit country. One that does not match the exit country can look unusual to a site.",
 } as const;
 
+const MATCH_EXIT = {
+  type: "boolean",
+  description: "true: timezone and languages stay automatic and follow the exit at every launch. Do not send timezone or languages with it (400).",
+} as const;
+
 const LANGUAGES = {
   type: "array", items: { type: "string" }, maxItems: 6,
   description: "1 to 6 language tags, most preferred first, e.g. [\"de-DE\", \"de\", \"en\"]. [] (default) follows the exit country; a mismatch can look unusual to a site.",
@@ -91,6 +96,7 @@ export const profileTools = [
         captcha: { type: "string", enum: ["auto", "off"], description: "\"auto\" (default): Browsa solves captcha widgets in this browser by itself, charged per solve. \"off\": it never touches the browser." },
         timezone: TIMEZONE,
         languages: LANGUAGES,
+        match_exit: MATCH_EXIT,
         startup: STARTUP,
         extensions: EXTENSIONS,
         proxy: {
@@ -156,6 +162,8 @@ export const profileTools = [
         captcha: { type: "string", enum: ["auto", "off"] },
         timezone: TIMEZONE,
         languages: LANGUAGES,
+        match_exit: { type: "boolean", description: "true: clear the pinned timezone and languages so both follow the exit again. Use it when exit_check says \"mismatch\" after a location change. Do not send timezone or languages with it (400)." },
+        reset_location: { type: "boolean", description: "The same as match_exit here: true clears the pinned timezone and languages." },
         startup: STARTUP,
         extensions: EXTENSIONS,
       },
@@ -468,7 +476,7 @@ export async function callProfiles(name: string, args: Record<string, any>) {
       }
       case "create_profile": {
         const body: Record<string, unknown> = {};
-        for (const k of ["name", "notes", "tags", "favorite", "country", "os_type", "engine", "captcha", "proxy", "timezone", "languages", "startup", "extensions"]) if (args[k] != null) body[k] = args[k];
+        for (const k of ["name", "notes", "tags", "favorite", "country", "os_type", "engine", "captcha", "proxy", "timezone", "languages", "match_exit", "startup", "extensions"]) if (args[k] != null) body[k] = args[k];
         return ok(browserView(await apiPost("/v1/profiles", body)));
       }
       case "open_profile": {
@@ -506,6 +514,7 @@ export async function callProfiles(name: string, args: Record<string, any>) {
         }
         if (Array.isArray(args.languages)) body.languages = args.languages;
         if (Array.isArray(args.extensions)) body.extensions = args.extensions;
+        for (const k of ["match_exit", "reset_location"]) if (typeof args[k] === "boolean") body[k] = args[k];
         if (!Object.keys(body).length) return fail("send name, notes, tags, favorite or location, or a setting");
         return ok(profileView(await apiPatch(`/v1/profiles/${seg(args.profile_id)}`, body)));
       }

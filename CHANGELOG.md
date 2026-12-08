@@ -2,6 +2,13 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.15.0 (npm `browsa` and PyPI `browsa`), 0.16.0 (`@browsa/mcp`), 2026-12-08
+
+- npm `browsa`: `createAgent` and `createProfile` take `matchExit` (true: the timezone and languages stay automatic and follow the exit at every launch); `updateProfile` takes `matchExit` and `resetLocation` (the same thing on an update: true clears the pinned timezone and languages, and the answer carries `exit_check`). Together with a pinned `timezone` or `languages` the API answers 400. The CLI has `browsa profiles create --match-exit` and `browsa profiles update <id> --match-exit | --reset-location`. Read only where the exit check is switched on.
+- PyPI `browsa`: the same on `Client` and `AsyncClient`: `create_agent(match_exit=)`, `create_profile(match_exit=)`, `update_profile(match_exit=, reset_location=)`.
+- npm `browsa` and PyPI `browsa`, response fields (all optional): the browser object has `control_by` (`{kind: "user" | "link" | "key", you}`, only while `control` is "human") and `proxy_id` (a temporary browser started with a saved proxy); a saved profile read has `trashed_at` and `purge_after`; the new type `LimitsFeatures` (TypeScript) describes `features` of `GET /v1/limits`; an error has `names` (the `NAME_TAKEN` list; `err.names`).
+- `@browsa/mcp`: `start_browser` and `create_profile` take `match_exit`; `update_profile` takes `match_exit` and `reset_location`. The default ten tools cost what they did.
+
 ## 0.14.0 (npm `browsa` and PyPI `browsa`), 0.15.0 (`@browsa/mcp`), 2026-12-08
 
 No breaking change. Each feature works where the API has it switched on; elsewhere its fields are absent and its routes answer 404.

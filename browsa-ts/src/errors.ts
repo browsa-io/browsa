@@ -12,6 +12,8 @@ export class BrowsaError extends Error {
   requestId?: string;
   status?: number;
   body?: unknown;
+  /** NAME_TAKEN: the names that already belong to a saved profile. */
+  names?: string[];
   constructor(message: string, opts: { code?: string; requestId?: string; status?: number; body?: unknown } = {}) {
     super(message);
     this.name = "BrowsaError";
@@ -19,6 +21,8 @@ export class BrowsaError extends Error {
     this.requestId = opts.requestId;
     this.status = opts.status;
     this.body = opts.body;
+    const n = (opts.body as { names?: unknown } | null | undefined)?.names;
+    if (Array.isArray(n)) this.names = n as string[];
   }
 }
 /** @deprecated Renamed to BrowsaError. Kept as an alias for backwards compat; will be removed in a future major. */

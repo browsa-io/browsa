@@ -65,6 +65,7 @@ runs = c.profile_runs(p["id"])                   # {"sessions": [...], "total": 
 profiles = c.list_profiles(include_deleted=False)
 c.close_profile(p["id"])                         # settings, like a location change, need no open browser
 c.update_profile(p["id"], screen_resolution="1440x900", timezone="Europe/Berlin", languages=["de-DE", "de", "en"], startup="restore")   # applies from the next open; "auto" or [] follows the exit country
+c.update_profile(p["id"], match_exit=True)   # clear the pinned timezone and languages so both follow the exit again (reset_location is the same); create_agent and create_profile take match_exit too
 c.open_profile(p["id"])
 cookies = c.profile_cookies(p["id"], domain="example.com")["cookies"]   # needs an open browser
 res = c.import_profile_cookies(p["id"], cookies)                         # a list, a browser export, or cookies.txt text; res["imported"], res["skipped"]
@@ -77,13 +78,13 @@ c.delete_profile(p["id"])                        # for good, with its cookies
 
 | Method | Endpoint |
 |---|---|
-| `create_profile(*, name=None, notes=None, tags=None, favorite=None, timezone=None, languages=None, startup=None, extensions=None, **create_agent options)` | `POST /v1/profiles` |
+| `create_profile(*, name=None, notes=None, tags=None, favorite=None, timezone=None, languages=None, match_exit=None, startup=None, extensions=None, **create_agent options)` | `POST /v1/profiles` |
 | `list_profiles(*, include_deleted=False, limit=None, status=None, tag=None, favorite=None)` | `GET /v1/profiles` |
 | `profile_tags()` | `GET /v1/profiles/tags` |
 | `bulk_profiles(ids, action, *, tags=None)` | `POST /v1/profiles/bulk` |
 | `clone_profile(profile_id, *, name=None, tags=None, proxy=..., proxy_id=None)` | `POST /v1/profiles/{id}/clone` |
 | `get_profile(profile_id)` | `GET /v1/profiles/{id}` |
-| `update_profile(profile_id, *, name=None, notes=None, tags=None, favorite=None, proxy=..., proxy_id=None, country=None, initial_url=None, screen_resolution=None, webrtc_mode=None, geolocation_mode=None, geolocation_data=None, media_devices_mode=None, port_scan_protection=None, captcha=None, timezone=None, languages=None, startup=None, extensions=None)` | `PATCH /v1/profiles/{id}` |
+| `update_profile(profile_id, *, name=None, notes=None, tags=None, favorite=None, proxy=..., proxy_id=None, country=None, initial_url=None, screen_resolution=None, webrtc_mode=None, geolocation_mode=None, geolocation_data=None, media_devices_mode=None, port_scan_protection=None, captcha=None, timezone=None, languages=None, startup=None, extensions=None, match_exit=None, reset_location=None)` | `PATCH /v1/profiles/{id}` |
 | `delete_profile(profile_id)` | `DELETE /v1/profiles/{id}` |
 | `open_profile(profile_id, *, start_url=None, country=None, ttl=None, until_stopped=False, idle_timeout=None, restart=False)` | `POST /v1/profiles/{id}/sessions` |
 | `close_profile(profile_id)` | `DELETE /v1/profiles/{id}/sessions` |

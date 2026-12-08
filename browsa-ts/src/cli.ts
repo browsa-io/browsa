@@ -89,6 +89,7 @@ Saved profiles (keep cookies and logins between browsers):
         [--tag T] [--favorite[ false]] [--limit N] [--include-deleted]
   browsa profiles create [--name N] [--notes T] [--tag T,T] [--favorite]   Create one and open its first browser ($1.00)
         [--timezone <IANA|auto>] [--languages en-US,en] [--startup start_page|restore] [--extensions id,id]
+        [--match-exit]                    (timezone and languages follow the exit; not with --timezone or --languages)
   browsa profiles get <id>                Show one profile
   browsa profiles open <id> [--url <url>] [--restart]   Open a browser on it: $0.10 an hour, billed per minute,
                                           unused time refunded when it closes. If one is already open, that one is
@@ -106,7 +107,7 @@ Saved profiles (keep cookies and logins between browsers):
   browsa profiles update <id> [--url U] [--resolution WxH] [--webrtc masked|real|disabled]
         [--geolocation-mode prompt|allow|block] [--geolocation lat,lng] [--media-devices masked|real]
         [--port-scan masked|real] [--captcha auto|off] [--timezone <IANA|auto>] [--languages de-DE,de,en|auto]
-        [--startup start_page|restore] [--extensions id,id|none]
+        [--startup start_page|restore] [--extensions id,id|none] [--match-exit | --reset-location]
                                           Change its settings (needs no open browser; applies from the next open)
   browsa profiles cookies export <id> [--domain d] [--out file]   Its open browser's cookies as JSON
   browsa profiles cookies import <id> <file>   Set cookies from a JSON file or a cookies.txt file (open browser needed)
@@ -200,7 +201,9 @@ function launchSettings(flags: Record<string, string | true>, create = false): R
   if (str("startup") !== undefined) o.startup = str("startup");
   const ext = str("extensions");
   if (ext !== undefined) o.extensions = list(ext);
+  if (flags["match-exit"] !== undefined) o.matchExit = flags["match-exit"] !== "false";
   if (create) return o;
+  if (flags["reset-location"] !== undefined) o.resetLocation = flags["reset-location"] !== "false";
   const map: Record<string, string> = {
     url: "initialUrl", resolution: "screenResolution", webrtc: "webrtcMode", "geolocation-mode": "geolocationMode",
     geolocation: "geolocationData", "media-devices": "mediaDevicesMode", "port-scan": "portScanProtection", captcha: "captcha",
@@ -476,7 +479,7 @@ async function main() {
             const pid = needId();
             const opts = launchSettings(args.flags);
             if (!Object.keys(opts).length) {
-              console.error("error: usage: browsa profiles update <id> [--url U] [--resolution WxH] [--webrtc M] [--geolocation-mode M] [--geolocation lat,lng] [--media-devices M] [--port-scan M] [--captcha auto|off] [--timezone TZ] [--languages L,L] [--startup S] [--extensions id,id]");
+              console.error("error: usage: browsa profiles update <id> [--url U] [--resolution WxH] [--webrtc M] [--geolocation-mode M] [--geolocation lat,lng] [--media-devices M] [--port-scan M] [--captcha auto|off] [--timezone TZ] [--languages L,L] [--startup S] [--extensions id,id] [--match-exit | --reset-location]");
               process.exit(2);
             }
             const r = await c.updateProfile(pid, opts);

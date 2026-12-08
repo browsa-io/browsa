@@ -54,7 +54,7 @@ def client():
 
 
 def test_version():
-    assert browsa.__version__ == "0.14.0"
+    assert browsa.__version__ == "0.15.0"
 
 
 def test_create_profile_tags_favorite(http):

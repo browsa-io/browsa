@@ -356,11 +356,21 @@ export interface BrowserUsageFields {
   exit_check?: ExitCheck;
   /** A running browser only: "human" while a person is controlling it in the live view (act() then throws HeldByHumanError), "agent" otherwise. Unset where the API does not send it. */
   control?: "human" | "agent";
+  /** Only while `control` is "human": who is controlling. kind "user" (the dashboard), "link" (a control link) or "key" (an API key); `you` is true when it is your own key. */
+  control_by?: ControlBy;
+  /** A temporary browser started with a saved proxy only: that proxy's id. Never its address or password. */
+  proxy_id?: string;
   /** "chrome" (the Chrome family) or "firefox" (the Firefox family). Fixed when a saved profile is created. */
   engine?: Engine;
   /** Firefox family browsers only, while running (a saved profile: while a browser is open on it). Connect with Playwright 1.62.x: `firefox.connect(playwright_ws, { headers: { "X-API-Key": apiKey } })`. */
   playwright_ws?: string;
 }
+
+/** Who holds a browser while `control` is "human". */
+export interface ControlBy { kind: "user" | "link" | "key"; you: boolean }
+
+/** `features` of GET /v1/limits: which optional features are on for the workspace. A name that is missing means false. */
+export type LimitsFeatures = Partial<Record<"profile_bulk_create" | "profile_export" | "profile_trash" | "profile_status" | "profile_storage_mode" | "profile_bulk_update" | "profile_bulk_open" | "profile_data_used" | "network_log" | "require_proxy" | "proxy_rotate" | "cookie_formats" | "exit_check" | "human_hold", boolean>>;
 
 /** The browser engine: "chrome" (the default, the Chrome family, driven over CDP) or "firefox" (the Firefox family: no CDP, driven through `playwright_ws`). limits() lists `engines` and `engine_features`. */
 export type Engine = "chrome" | "firefox";
@@ -1543,6 +1553,8 @@ export interface CreateProfileOptions {
   storageMode?: ProfileStorageMode;
   /** "chrome" (default) or "firefox" (the Firefox family, see createAgent()). Fixed when the profile is created. */
   engine?: Engine;
+  /** true: the timezone and languages stay automatic, so they follow the exit at every launch. Together with a pinned `timezone` or `languages` the API answers 400. Read only where the exit check is switched on. */
+  matchExit?: boolean;
   /** Sent as the Idempotency-Key header: a retry with the same key does not charge twice. */
   idempotencyKey?: string;
   [k: string]: any;
@@ -1615,6 +1627,10 @@ export interface UpdateProfileOptions {
   statusLabel?: string | null;
   /** Takes effect at the next open. */
   storageMode?: ProfileStorageMode;
+  /** true: clear the pinned timezone and languages, so both become automatic and follow the exit. Together with a pinned `timezone` or `languages` in the same call the API answers 400. Read only where the exit check is switched on. */
+  matchExit?: boolean;
+  /** The same as `matchExit` on an update. */
+  resetLocation?: boolean;
 }
 
 /** Options for cloneProfile(). */
@@ -3532,6 +3548,8 @@ export class Client {
     captcha?: "auto" | "off";
     /** "chrome" (default) or "firefox" (the Firefox family: no CDP; the answer has `playwright_ws`, Linux identities only, and the options it cannot take are 400 ENGINE_UNSUPPORTED). */
     engine?: Engine;
+    /** true: the timezone and languages stay automatic, so they follow the exit at every launch. Together with a pinned `timezone` or `languages` the API answers 400. Read only where the exit check is switched on. */
+    matchExit?: boolean;
     [k: string]: any;
   } = {}): Promise<Record<string, any> & WithCostUsd & BrowserUsageFields> {
     const body: Record<string, any> = {};
@@ -3547,6 +3565,7 @@ export class Client {
       proxy: "proxy",
       proxyId: "proxy_id",
       idleTimeout: "idle_timeout",
+      matchExit: "match_exit",
     };
     for (const [src, dst] of Object.entries(map)) {
       const v = (opts as any)[src];
@@ -3886,6 +3905,7 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
       webrtcMode: "webrtc_mode", geolocationMode: "geolocation_mode", geolocationData: "geolocation_data",
       mediaDevicesMode: "media_devices_mode", portScanProtection: "port_scan_protection",
       proxyId: "proxy_id", idleTimeout: "idle_timeout", statusLabel: "status_label", storageMode: "storage_mode",
+      matchExit: "match_exit",
     };
     const body: Record<string, any> = {};
     for (const [k, v] of Object.entries(rest)) if (v != null) body[map[k] ?? k] = v;
@@ -4095,6 +4115,10 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
    * `extensions`, on the same terms (SESSION_OPEN while a browser is open;
    * applies from the next openProfile()). `osType` can't be changed: the API
    * answers ProfileError SETTING_FIXED.
+   *
+   * `matchExit: true` or `resetLocation: true` (the same thing here) clears a
+   * pinned timezone and languages so both follow the exit again; the answer
+   * then carries `exit_check`. Where the exit check is switched on.
    */
   async updateProfile(profileId: string, opts: UpdateProfileOptions): Promise<Profile> {
     const body: Record<string, any> = {};
@@ -4111,6 +4135,7 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
       mediaDevicesMode: "media_devices_mode", portScanProtection: "port_scan_protection",
       captcha: "captcha", timezone: "timezone", languages: "languages", startup: "startup", extensions: "extensions",
       statusLabel: "status_label", storageMode: "storage_mode",
+      matchExit: "match_exit", resetLocation: "reset_location",
     };
     for (const [k, wire] of Object.entries(settings)) {
       const v = (opts as Record<string, unknown>)[k];

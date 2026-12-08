@@ -199,7 +199,7 @@ flow {op: "run", name: "book-search", params: {query: "travel"}}
 - The server writes no files. Screenshots and page text come back inline; state (open browsers, a flow being recorded, captcha spend) is kept in memory.
 - Live links are single use and expire.
 
-`start_browser` (group `cdp`) takes `captcha: "off"` to keep Browsa from solving captchas in that browser; by default a solved captcha is charged per solve.
+`start_browser` (group `cdp`) takes `captcha: "off"` to keep Browsa from solving captchas in that browser; by default a solved captcha is charged per solve. It also takes `match_exit: true`: the timezone and languages stay automatic and follow the exit.
 
 ## More tools (optional groups)
 
@@ -231,10 +231,10 @@ A saved profile is a browser that keeps its cookies, logins and fingerprint betw
 | Tool | Does |
 |---|---|
 | `list_profiles` | Saved profiles: `profile_id`, `name`, `notes`, `tags`, `favorite`, `exit_setting`, `status`, `open_session` (with `started_by`: what started it), and when the API sends them `state` (`open`, `closed`, `deleted`), the saved-data size (`storage_bytes`, `storage_measured_at`, `storage_included_bytes`, `storage_extra_usd_per_30d`, `storage_over_limit`) and `used_by`. Filters: `tag`, `favorite`, `include_deleted`, `limit` |
-| `create_profile` | Create one (`name`, `notes`, `tags`, `favorite`, `country`, `os_type`, `captcha`, `proxy`, `timezone`, `languages`, `startup`, `extensions`) and open its first browser; charged on creation and every 30 days |
+| `create_profile` | Create one (`name`, `notes`, `tags`, `favorite`, `country`, `os_type`, `captcha`, `proxy`, `timezone`, `languages`, `match_exit`, `startup`, `extensions`) and open its first browser; charged on creation and every 30 days |
 | `open_profile` | Open a browser on it (`start_url`, `ttl`, `idle_timeout`, `country`, `restart`); returns `cdp_http`, `cdp_url`, `live_url`. A browser on a saved profile is $0.10 an hour, billed per minute; unused time is refunded when it closes. If one is already open, that browser is returned and nothing is charged (`restart: true` opens a new one) |
 | `close_profile` | Stop its open browser and save the cookies; the profile stays |
-| `update_profile` | Set `name`, `notes`, `tags` (replaces the list), `favorite`, `location` (`{network, country}`, `{proxy_id}`, `{none: true}` or `{country}`) or settings: `start_page`, `screen_resolution`, `webrtc_mode`, `geolocation_mode`, `geolocation_data`, `media_devices_mode`, `port_scan_protection`, `captcha`, `timezone`, `languages`, `startup`, `extensions`. Location and settings need no open browser and apply from the next open; the operating system can't be changed; `""` clears name and notes |
+| `update_profile` | Set `name`, `notes`, `tags` (replaces the list), `favorite`, `location` (`{network, country}`, `{proxy_id}`, `{none: true}` or `{country}`) or settings: `start_page`, `screen_resolution`, `webrtc_mode`, `geolocation_mode`, `geolocation_data`, `media_devices_mode`, `port_scan_protection`, `captcha`, `timezone`, `languages`, `startup`, `extensions`; `match_exit` or `reset_location` (the same here) clears the pinned timezone and languages so both follow the exit. Location and settings need no open browser and apply from the next open; the operating system can't be changed; `""` clears name and notes |
 | `clone_profile` | A new profile with the settings of another (`name`, `tags`; `proxy` or `proxy_id` only when the source's exit cannot be copied); new fingerprint, empty, charged like `create_profile` |
 | `bulk_profiles` | `ids` (1 to 50) and `action`: `close`, `delete`, `tag`, `untag` (with `tags`), `favorite`, `unfavorite`; one result per id |
 | `profile_cookies` | The cookies of its open browser (`domain` filters); needs an open browser |

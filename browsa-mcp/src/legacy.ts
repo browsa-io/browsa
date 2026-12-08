@@ -195,6 +195,7 @@ export const legacyTools = [
         os_type: { type: "string", description: "Operating system the browser presents, e.g. \"macos\", \"windows\"." },
         engine: { type: "string", enum: ["chrome", "firefox"], description: "\"chrome\" (default): the Chrome family, driven over CDP. \"firefox\": the Firefox family, no CDP: the answer has one socket address for the matching automation client instead of cdp_http. Linux only." },
         captcha: { type: "string", enum: ["auto", "off"], description: "\"auto\" (default): Browsa solves a captcha widget in this browser by itself while you drive it, charged per solve. \"off\": it never touches the browser." },
+        match_exit: { type: "boolean", description: "true: timezone and languages stay automatic and follow the exit at every launch." },
         profile_id: {
           type: "string",
           description:
@@ -907,6 +908,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           proxy: args.proxy,
           captcha: args.captcha,
           engine: args.engine,
+          match_exit: args.match_exit, // wire name: passes through whichever browsa version is installed
         });
         return ok({
           browser_id: a.id,

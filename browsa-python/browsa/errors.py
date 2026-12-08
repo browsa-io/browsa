@@ -29,6 +29,9 @@ class BrowsaError(Exception):
         self.request_id = request_id
         self.status = status
         self.body = body
+        # NAME_TAKEN: the names that already belong to a saved profile.
+        n = body.get("names") if isinstance(body, dict) else None
+        self.names = n if isinstance(n, list) else None
 
     def __str__(self) -> str:
         bits = [super().__str__()]

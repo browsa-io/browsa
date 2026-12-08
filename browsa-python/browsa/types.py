@@ -687,6 +687,11 @@ class BrowserUsageFields(TypedDict, total=False):
     # control: a running browser only. "human" while a person is controlling it
     # in the live view (act then raises HeldByHumanError), else "agent".
     control: str
+    # control_by: only while control is "human": {"kind": "user"|"link"|"key",
+    # "you": bool}.
+    control_by: dict
+    # proxy_id: a temporary browser started with a saved proxy only.
+    proxy_id: str
     # engine: "chrome" (the Chrome family) or "firefox" (the Firefox family).
     engine: str
     # playwright_ws: Firefox family browsers only, while running (a saved
