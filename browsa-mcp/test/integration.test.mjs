@@ -35,11 +35,11 @@ function rpc(child, request) {
 }
 
 const TOOL_NAMES = [
-  "act", "add_extension", "bulk_profiles", "cancel_job", "captcha_allowance", "clone_profile", "close", "close_profile", "create_profile", "create_schedule", "create_webhook", "credits", "delete_extension", "delete_profile", "delete_webhook",
-  "detect_captcha", "fetch_page", "flow", "get_job", "get_robot_run", "handoff", "import_profile_cookies", "list_browsers", "list_captcha_types", "list_extensions", "list_identities", "list_job_files",
-  "list_llm_keys", "list_models", "list_profiles", "list_robots", "list_schedules", "list_webhooks", "observe", "open", "open_profile", "profile_cookies", "profile_runs",
-  "proxy_network", "read", "report_captcha_result", "respond_to_job", "run_robot", "run_task", "screenshot", "secrets",
-  "solve_captcha_on_page", "solve_captcha_task", "start_browser", "stop_browser", "update_profile",
+  "act", "add_extension", "bulk_create_profiles", "bulk_open_profiles", "bulk_profiles", "cancel_job", "captcha_allowance", "clone_profile", "close", "close_profile", "create_profile", "create_schedule", "create_webhook", "credits", "delete_extension", "delete_profile", "delete_webhook",
+  "detect_captcha", "export_profile", "fetch_page", "flow", "get_job", "get_robot_run", "handoff", "import_profile", "import_profile_cookies", "list_browsers", "list_captcha_types", "list_extensions", "list_identities", "list_job_files",
+  "list_llm_keys", "list_models", "list_profiles", "list_robots", "list_schedules", "list_trashed_profiles", "list_webhooks", "network_log", "observe", "open", "open_profile", "profile_cookies", "profile_runs",
+  "proxy_network", "read", "report_captcha_result", "respond_to_job", "restore_profile", "rotate_proxy", "run_robot", "run_task", "screenshot", "secrets", "set_profile_status",
+  "solve_captcha_on_page", "solve_captcha_task", "start_browser", "stop_browser", "update_profile", "workspace_settings",
 ];
 
 function boot(apiKey) {

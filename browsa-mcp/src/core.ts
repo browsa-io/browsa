@@ -228,6 +228,8 @@ export function explain(e: unknown, tool: string, browserId?: string): string {
       return next("this browser is gone (it expired or was closed); call open for a new one");
     case code === "BROWSER_BUSY":
       return next("another call is still running on this browser; retry in a few seconds");
+    case code === "HELD_BY_HUMAN":
+      return next("a person is controlling this browser in the live view; nothing was done. Wait up to 30 seconds and retry");
     case code === "BROWSER_UNREACHABLE":
       return tool === "act"
         ? next("the connection dropped during the action, so it may or may not have happened; call observe before acting again")

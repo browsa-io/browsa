@@ -214,7 +214,7 @@ Everything else from 0.5 is in groups you turn on with `BROWSA_MCP_TOOLS` (comma
 | `cdp` | `start_browser`, `stop_browser` (a CDP address, to drive the browser from your own code) |
 | `captcha_page` | `detect_captcha`, `solve_captcha_on_page`, `captcha_allowance`: captcha solving for a browser of your own, [below](#captchas-in-your-own-browser) |
 | `captcha` | `solve_captcha_task` (Browsa's captcha API, for pages outside a Browsa browser; the answer says what the solve cost), `list_captcha_types` (every type with its parameters, price and measured pass rate), `report_captcha_result` (tell Browsa whether the site took a solution; an incorrect report refunds that solve once, within limits: within 15 minutes of the solve, and a capped share of the workspace's solves of the last 24 hours. The answer's `refunded` says whether it did) |
-| `profiles` | `list_profiles`, `create_profile`, `open_profile`, `close_profile`, `update_profile`, `delete_profile`, `profile_runs`, `clone_profile`, `bulk_profiles`, `profile_cookies`, `import_profile_cookies`, `list_extensions`, `add_extension`, `delete_extension`: [saved profiles](#saved-profiles) |
+| `profiles` | `list_profiles`, `create_profile`, `open_profile`, `close_profile`, `update_profile`, `delete_profile`, `profile_runs`, `clone_profile`, `bulk_profiles`, `profile_cookies`, `import_profile_cookies`, `list_extensions`, `add_extension`, `delete_extension`, `list_trashed_profiles`, `restore_profile`, `network_log`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`: [saved profiles](#saved-profiles) |
 | `admin` | `credits`, `list_browsers`, `list_identities`, `proxy_network`, `list_llm_keys`, `list_models` |
 | `all` | every group |
 
@@ -226,7 +226,7 @@ A tool name works too (`BROWSA_MCP_TOOLS=run_task,credits`). A leading `-` takes
 
 ### Saved profiles
 
-A saved profile is a browser that keeps its cookies, logins and fingerprint between sessions: log in once, and every later browser on it starts logged in. The fourteen tools are in the `profiles` group, so they are not in the default ten (`BROWSA_MCP_TOOLS=profiles`).
+A saved profile is a browser that keeps its cookies, logins and fingerprint between sessions: log in once, and every later browser on it starts logged in. The tools are in the `profiles` group, so they are not in the default ten (`BROWSA_MCP_TOOLS=profiles`).
 
 | Tool | Does |
 |---|---|
@@ -242,7 +242,17 @@ A saved profile is a browser that keeps its cookies, logins and fingerprint betw
 | `list_extensions` | The workspace's extension library |
 | `add_extension` | Add one from a Chrome Web Store address (`store_url`) or a local `.zip` (`zip_path`, up to 20 MB); attach it with `update_profile` (`extensions`, up to 5). Sites that look for extensions can see it |
 | `delete_extension` | Delete one from the library by `extension_id`; it leaves every profile it was on |
-| `delete_profile` | Delete it for good, with its cookies |
+| `delete_profile` | Delete it. Where the trash is on it moves to the trash (the answer has `purge_after`); otherwise, and with `permanent: true`, it is deleted for good with its cookies |
+| `list_trashed_profiles` | The profiles in the trash, with `trashed_at` and `purge_after` |
+| `restore_profile` | Take one back out of the trash; `renewal_usd` and `storage_usd` say what it charged |
+| `network_log` | The requests a running browser's pages made (`browser_id`, `since`, `limit`): masked addresses and header names only. Records after an `observe` or `act` call |
+| `set_profile_status` | Set a status label (`active`, `warming_up`, `banned` or any lower-case slug) on up to 50 profiles; `null` clears it |
+| `bulk_create_profiles` | Create up to 50 profiles from one template (`from_profile_id` or `settings`), each with a saved proxy of its own (`proxy_ids`). Each costs what `create_profile` costs and is left closed |
+| `bulk_open_profiles` | Open a browser on each of several profiles; `max_browsers` is the most the call may open |
+| `export_profile` | Save a profile as one JSON file on this machine (`path`), with the cookies of its open browser. The file contains live sign-ins: keep it private. The cookies are not shown to the model |
+| `import_profile` | Create a new profile from such a file (`path`); costs what `create_profile` costs |
+| `rotate_proxy` | Give a saved proxy a new exit address through its saved rotation link, then check it again. Once a minute per proxy |
+| `workspace_settings` | Read the workspace's settings, or set `require_proxy`: with it on, a browser without a proxy is refused |
 | `profile_runs` | Its browser sessions, newest first, with `cost_usd` |
 
 Errors keep the API's `code`: `SESSION_OPEN` (close the browser first), `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE`, `NOT_A_SAVED_PROFILE`, `NO_OPEN_SESSION`, `SETTING_FIXED`, `EXTENSION_NOT_FOUND`, `EXTENSION_LIMIT`, `PROFILE_IN_USE`. A timezone or language that does not match the exit country can look unusual to a site; leave them on automatic unless you need them. `list_identities` (admin group) is the older name for `list_profiles` and keeps working. Pass a profile's id to `run_task` or `start_browser` as `profile_id` to run on it.
@@ -270,9 +280,9 @@ The tool definitions a client loads before the first message, per setting. Token
 | `schedules` | `schedules,-core` | 2 | 539 |
 | `webhooks` | `webhooks,-core` | 3 | 281 |
 | `cdp` | `cdp,-core` | 2 | 795 |
-| `profiles` | `profiles,-core` | 14 | 3,690 |
+| `profiles` | `profiles,-core` | 24 | 5,696 |
 | `admin` | `admin,-core` | 6 | 640 |
-| everything | `all` | 51 | 11,404 |
+| everything | `all` | 61 | 13,410 |
 
 A group adds its row to the default's 1,936. Prompts are fetched only when picked and add nothing. The annotations are about 200 of the default's tokens (0.8.0 listed the same nine tools in 1,244).
 
@@ -280,9 +290,9 @@ A group adds its row to the default's 1,936. Prompts are fetched only when picke
 
 | Hint | Tools |
 |---|---|
-| Read-only (`readOnlyHint: true`): changes nothing, spends nothing | `observe`, `read`, `screenshot`, `secrets`, `get_job`, `list_job_files`, `list_robots`, `get_robot_run`, `list_schedules`, `list_webhooks`, `list_captcha_types`, `detect_captcha`, `captcha_allowance`, `credits`, `list_browsers`, `list_identities`, `list_profiles`, `profile_runs`, `proxy_network`, `list_llm_keys`, `list_models` |
+| Read-only (`readOnlyHint: true`): changes nothing, spends nothing | `observe`, `read`, `screenshot`, `secrets`, `get_job`, `list_job_files`, `list_robots`, `get_robot_run`, `list_schedules`, `list_webhooks`, `list_captcha_types`, `detect_captcha`, `captcha_allowance`, `credits`, `list_browsers`, `list_identities`, `list_profiles`, `profile_runs`, `list_trashed_profiles`, `network_log`, `proxy_network`, `list_llm_keys`, `list_models` |
 | Can change something for good (`destructiveHint: true`) | `act`, `flow`, `run_task`, `run_robot` (the page decides what a click does), `close`, `stop_browser`, `close_profile`, `delete_profile`, `bulk_profiles`, `cancel_job`, `delete_webhook` |
-| Writes, not destructive | `open`, `handoff`, `respond_to_job`, `create_schedule`, `create_webhook`, `start_browser`, `create_profile`, `open_profile`, `update_profile`, `clone_profile`, `solve_captcha_task`, `solve_captcha_on_page`, `report_captcha_result` |
+| Writes, not destructive | `open`, `handoff`, `respond_to_job`, `create_schedule`, `create_webhook`, `start_browser`, `create_profile`, `open_profile`, `update_profile`, `clone_profile`, `restore_profile`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`, `solve_captcha_task`, `solve_captcha_on_page`, `report_captcha_result` |
 
 `detect_captcha` and `captcha_allowance` also say `openWorldHint: false`: they run inside the server process and make no request.
 

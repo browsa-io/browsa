@@ -2,7 +2,8 @@
 // logins and fingerprint between browsers. They call /v1/profiles directly.
 // list_identities (admin group) is the older name for list_profiles and stays.
 
-import { readFile, stat } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPostFile, BrowsaError } from "./api.js";
 
@@ -11,6 +12,8 @@ const ID = { type: "string", description: "The profile id (agt_..., from list_pr
 export const PROFILE_TOOLS = [
   "list_profiles", "create_profile", "open_profile", "close_profile", "update_profile", "delete_profile", "profile_runs",
   "clone_profile", "bulk_profiles", "profile_cookies", "import_profile_cookies", "list_extensions", "add_extension", "delete_extension",
+  "list_trashed_profiles", "restore_profile", "network_log",
+  "bulk_create_profiles", "bulk_open_profiles", "set_profile_status", "export_profile", "import_profile", "rotate_proxy", "workspace_settings",
 ];
 
 const TIMEZONE = {
@@ -84,6 +87,7 @@ export const profileTools = [
         favorite: { type: "boolean", description: "Star the profile." },
         country: { type: "string", description: "ISO-2 country, e.g. \"us\". Takes effect only with a proxy." },
         os_type: { type: "string", description: "Operating system the browser presents, e.g. \"linux\", \"macos\", \"windows\"." },
+        engine: { type: "string", enum: ["chrome", "firefox"], description: "\"chrome\" (default): the Chrome family, driven over CDP. \"firefox\": the Firefox family, no CDP: the answer has one socket address for the matching automation client instead of cdp_http. Linux only. Fixed when the profile is created." },
         captcha: { type: "string", enum: ["auto", "off"], description: "\"auto\" (default): Browsa solves captcha widgets in this browser by itself, charged per solve. \"off\": it never touches the browser." },
         timezone: TIMEZONE,
         languages: LANGUAGES,
@@ -160,9 +164,134 @@ export const profileTools = [
   {
     name: "delete_profile",
     description:
-      "Delete a saved profile for good: any open browser is stopped and its cookies and logins are removed. This cannot be undone. " +
-      "To stop only the browser, use close_profile.",
+      "Delete a saved profile: any open browser is stopped. Where the trash is on, the profile moves to the trash and the answer has " +
+      "purge_after: until then restore_profile brings it back. Otherwise, and always with permanent: true, it is deleted for good " +
+      "with its cookies and logins and this cannot be undone. To stop only the browser, use close_profile.",
+    inputSchema: {
+      type: "object", required: ["profile_id"],
+      properties: { profile_id: ID, permanent: { type: "boolean", description: "true: delete for good, skipping the trash. Default false." } },
+    },
+  },
+  {
+    name: "list_trashed_profiles",
+    description: "List the saved profiles in the trash, each with trashed_at and purge_after (restore_profile works until then). Free.",
+    inputSchema: { type: "object", properties: { limit: { type: "integer", description: "1 to 200. Default 50." } } },
+  },
+  {
+    name: "restore_profile",
+    description:
+      "Take a saved profile back out of the trash. The answer's renewal_usd and storage_usd say what the restore charged. " +
+      "409 PROFILE_NOT_TRASHED when it is not in the trash, 410 TRASH_EXPIRED after purge_after.",
     inputSchema: { type: "object", required: ["profile_id"], properties: { profile_id: ID } },
+  },
+  {
+    name: "network_log",
+    description:
+      "The requests a running browser's pages made, oldest first: method, masked url, status, resource_type, duration_ms and header names " +
+      "(no header values, bodies or cookies). It records after an observe or act call on the browser. Pass the answer's next_cursor as since " +
+      "to read on. Free.",
+    inputSchema: {
+      type: "object", required: ["browser_id"],
+      properties: {
+        browser_id: { type: "string", description: "The id of a running browser (agt_...); a saved profile's id while its browser is open." },
+        since: { type: "string", description: "next_cursor of the answer before. Omit for the oldest entries kept." },
+        limit: { type: "integer", description: "1 to 200. Default 100." },
+      },
+    },
+  },
+  {
+    name: "bulk_create_profiles",
+    description:
+      "Create 1 to 50 saved profiles from one template: from_profile_id (a saved profile, copied without its cookies) or settings (the body of a " +
+      "single create, without name). Send one of the two. Each costs what create_profile costs and is left closed. Everything is checked before " +
+      "anything is created or charged. complete: false means it stopped early; next_start is the start for a follow-up call.",
+    inputSchema: {
+      type: "object", required: ["count"],
+      properties: {
+        count: { type: "integer", description: "1 to 50." },
+        from_profile_id: { type: "string", description: "The profile to copy settings from. Not with settings." },
+        settings: { type: "object", description: "Create options as the API names them, without name; {} for the defaults. Not with from_profile_id." },
+        proxy_ids: { type: "array", items: { type: "string" }, description: "Saved proxy ids, one per profile, in order: at least count, none twice." },
+        name_pattern: { type: "string", description: "Default \"profile-{n}\". Must contain {n} when count is above 1." },
+        start: { type: "integer", description: "The first {n}. Default 1." },
+        idempotency_key: { type: "string", description: "Pass the same key to retry a call safely. Default: a new random key." },
+      },
+    },
+  },
+  {
+    name: "bulk_open_profiles",
+    description:
+      "Open a browser on each of several saved profiles, at the price of open_profile; one already open is answered as it is, free. " +
+      "max_browsers is the most browsers this call may open (at most the workspace's browser limit); more ids than that opens nothing " +
+      "(TOO_MANY_PROFILES). Close each with close_profile when done.",
+    inputSchema: {
+      type: "object", required: ["ids", "max_browsers"],
+      properties: {
+        ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 50, description: "Profile ids." },
+        max_browsers: { type: "integer", description: "The most browsers this call may open." },
+        idempotency_key: { type: "string", description: "Pass the same key to retry a call safely. Default: a new random key." },
+      },
+    },
+  },
+  {
+    name: "set_profile_status",
+    description:
+      "Set the status label of 1 to 50 saved profiles: a label of your own such as active, warming_up or banned (a lower-case slug, at most 32 " +
+      "characters); null clears it. One result per id. Free.",
+    inputSchema: {
+      type: "object", required: ["ids", "status_label"],
+      properties: {
+        ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 50, description: "Profile ids." },
+        status_label: { type: ["string", "null"], description: "The label, or null to clear it." },
+      },
+    },
+  },
+  {
+    name: "export_profile",
+    description:
+      "Save a profile as one JSON file on this machine: name, settings, tags, notes and the cookies of its open browser. The file contains live " +
+      "sign-ins: whoever holds it can use the accounts the profile is signed in to, so keep it private. The cookies are written to the file " +
+      "and are not shown here. Needs an open browser (NO_OPEN_SESSION) unless cookies is false. Free.",
+    inputSchema: {
+      type: "object", required: ["profile_id", "path"],
+      properties: {
+        profile_id: ID,
+        path: { type: "string", description: "Where to write the file on this machine, e.g. \"./shop.profile.json\". An existing file is not overwritten." },
+        cookies: { type: "boolean", description: "false: export without cookies. Default true." },
+      },
+    },
+  },
+  {
+    name: "import_profile",
+    description:
+      "Create a new saved profile from a file written by export_profile (path). Costs what create_profile costs; the new profile has a new id " +
+      "and fingerprint, its first browser is open and the file's cookies are set in it. A file from a profile on a saved proxy or a proxy of your " +
+      "own needs proxy_id or proxy here (PROXY_NOT_COPYABLE).",
+    inputSchema: {
+      type: "object", required: ["path"],
+      properties: {
+        path: { type: "string", description: "Path of the profile file on this machine (at most 5 MB)." },
+        name: { type: "string", description: "A name for the new profile. Default: the file's." },
+        proxy_id: { type: "string", description: "A saved proxy as the new profile's exit." },
+        proxy: { type: ["object", "null"], description: "The exit as on create_profile; null for no proxy." },
+        persist_session: { type: "boolean", description: "true: keep cookies without an expiry for 30 days." },
+        idempotency_key: { type: "string", description: "A retry with the same key does not charge twice." },
+      },
+    },
+  },
+  {
+    name: "rotate_proxy",
+    description:
+      "Give a saved proxy a new exit address: requests the proxy's saved rotation link once, then checks the proxy again. rotated: true means " +
+      "the link answered; compare check.exit.ip with the address before. Once a minute per proxy. NO_ROTATE_URL when the proxy has no link.",
+    inputSchema: { type: "object", required: ["proxy_id"], properties: { proxy_id: { type: "string", description: "The saved proxy's id." } } },
+  },
+  {
+    name: "workspace_settings",
+    description:
+      "Read the workspace's settings, or change them when require_proxy is sent. require_proxy true: a browser or profile created or opened " +
+      "without a proxy is refused (PROXY_REQUIRED) and nothing is charged.",
+    inputSchema: { type: "object", properties: { require_proxy: { type: "boolean", description: "Send to change the setting; leave out to read it." } } },
   },
   {
     name: "profile_runs",
@@ -197,7 +326,7 @@ export const profileTools = [
     name: "bulk_profiles",
     description:
       "One action on 1 to 50 saved profiles: close (their open browsers), delete (for good), tag or untag (need tags), favorite or unfavorite. " +
-      "Each id is handled on its own; the answer has one result per id (ok, or an error code such as NOT_FOUND). There is no bulk open.",
+      "Each id is handled on its own; the answer has one result per id (ok, or an error code such as NOT_FOUND). To open several use bulk_open_profiles; to label several, set_profile_status.",
     inputSchema: {
       type: "object",
       required: ["ids", "action"],
@@ -270,6 +399,8 @@ function fail(message: string, extra?: Record<string, unknown>) {
 }
 
 const MAX_EXTENSION_ZIP = 20 * 1024 * 1024;
+// A bulk create or open runs its items one after another on the server.
+const BULK_TIMEOUT_MS = 300_000;
 const seg = (id: unknown) => encodeURIComponent(String(id));
 
 function profileView(a: any) {
@@ -286,6 +417,12 @@ function profileView(a: any) {
     ...(a.extensions != null ? { extensions: a.extensions } : {}),
     ...(a.last_tabs != null ? { last_tabs: a.last_tabs } : {}),
     ...(a.state != null ? { state: a.state } : {}),
+    ...(a.trashed_at != null ? { trashed_at: a.trashed_at } : {}),
+    ...(a.purge_after != null ? { purge_after: a.purge_after } : {}),
+    ...(a.control != null ? { control: a.control } : {}),
+    ...(a.status_label != null ? { status_label: a.status_label } : {}),
+    ...(a.storage_mode != null ? { storage_mode: a.storage_mode } : {}),
+    ...(a.data_used != null ? { data_used: a.data_used } : {}),
     ...(a.storage_bytes !== undefined ? { storage_bytes: a.storage_bytes } : {}),
     ...(a.storage_measured_at !== undefined ? { storage_measured_at: a.storage_measured_at } : {}),
     ...(a.storage_included_bytes != null ? { storage_included_bytes: a.storage_included_bytes } : {}),
@@ -304,17 +441,20 @@ function browserView(a: any) {
     ...profileView(a),
     cdp_http: a.cdp_http,
     cdp_url: a.cdp_url,
+    // A Firefox family browser: no CDP, one Playwright socket.
+    ...(a.playwright_ws ? { playwright_ws: a.playwright_ws } : {}),
     live_url: a.live_url,
     expires_at: a.expires_at,
     ...(a.cost_credits != null ? { credits_charged: a.cost_credits } : {}),
     ...(typeof a.cost_usd === "string" ? { cost_usd: a.cost_usd } : {}),
+    ...(a.exit_check != null ? { exit_check: a.exit_check } : {}),
     note: "Call close_profile with this profile_id when you are done.",
   };
 }
 
 export async function callProfiles(name: string, args: Record<string, any>) {
   try {
-    if (!["list_profiles", "create_profile", "bulk_profiles", "list_extensions", "add_extension", "delete_extension"].includes(name) && !args.profile_id) return fail("profile_id is required");
+    if (!["list_profiles", "create_profile", "bulk_profiles", "list_extensions", "add_extension", "delete_extension", "list_trashed_profiles", "network_log", "bulk_create_profiles", "bulk_open_profiles", "set_profile_status", "import_profile", "rotate_proxy", "workspace_settings"].includes(name) && !args.profile_id) return fail("profile_id is required");
     switch (name) {
       case "list_profiles": {
         const q = new URLSearchParams();
@@ -328,7 +468,7 @@ export async function callProfiles(name: string, args: Record<string, any>) {
       }
       case "create_profile": {
         const body: Record<string, unknown> = {};
-        for (const k of ["name", "notes", "tags", "favorite", "country", "os_type", "captcha", "proxy", "timezone", "languages", "startup", "extensions"]) if (args[k] != null) body[k] = args[k];
+        for (const k of ["name", "notes", "tags", "favorite", "country", "os_type", "engine", "captcha", "proxy", "timezone", "languages", "startup", "extensions"]) if (args[k] != null) body[k] = args[k];
         return ok(browserView(await apiPost("/v1/profiles", body)));
       }
       case "open_profile": {
@@ -425,9 +565,79 @@ export async function callProfiles(name: string, args: Record<string, any>) {
         await apiDelete(`/v1/extensions/${seg(args.extension_id)}`);
         return ok({ deleted: args.extension_id });
       }
-      case "delete_profile":
-        await apiDelete(`/v1/profiles/${seg(args.profile_id)}`);
+      case "delete_profile": {
+        const r = await apiDelete(`/v1/profiles/${seg(args.profile_id)}${args.permanent === true ? "?permanent=true" : ""}`);
+        if (r?.state === "trashed") return ok({ trashed: args.profile_id, trashed_at: r.trashed_at, purge_after: r.purge_after, note: "restore_profile brings it back until purge_after." });
         return ok({ deleted: args.profile_id });
+      }
+      case "list_trashed_profiles": {
+        const lim = Number(args.limit) > 0 ? `&limit=${Math.floor(Number(args.limit))}` : "";
+        const body = await apiGet(`/v1/profiles?state=trashed${lim}`);
+        return ok({ profiles: (body?.agents ?? []).map(profileView) });
+      }
+      case "restore_profile": {
+        const r = await apiPost(`/v1/profiles/${seg(args.profile_id)}/restore`, {});
+        return ok({ restored: r?.restored === true, renewal_usd: r?.renewal_usd, storage_usd: r?.storage_usd, profile: profileView(r?.profile ?? {}) });
+      }
+      case "network_log": {
+        if (typeof args.browser_id !== "string" || !args.browser_id) return fail("browser_id is required");
+        const q = new URLSearchParams();
+        if (typeof args.since === "string" && args.since) q.set("since", args.since);
+        if (Number(args.limit) > 0) q.set("limit", String(Math.floor(Number(args.limit))));
+        const s = q.toString();
+        return ok(await apiGet(`/v1/agents/${seg(args.browser_id)}/network${s ? `?${s}` : ""}`));
+      }
+      case "bulk_create_profiles": {
+        const body: Record<string, unknown> = { count: args.count };
+        for (const k of ["from_profile_id", "settings", "proxy_ids", "name_pattern", "start"]) if (args[k] != null) body[k] = args[k];
+        return ok(await apiPost("/v1/profiles/bulk-create", body, BULK_TIMEOUT_MS, { "Idempotency-Key": args.idempotency_key || randomUUID() }));
+      }
+      case "bulk_open_profiles": {
+        if (!Array.isArray(args.ids) || !args.ids.length) return fail("ids is required (1 to 50 profile ids)");
+        if (!(Number(args.max_browsers) >= 1)) return fail("max_browsers is required: the most browsers this call may open");
+        const r = await apiPost("/v1/profiles/bulk", { ids: args.ids, action: "open", max_browsers: Math.floor(Number(args.max_browsers)) },
+          BULK_TIMEOUT_MS, { "Idempotency-Key": args.idempotency_key || randomUUID() });
+        return ok({
+          opened: r?.opened ?? 0, already_open: r?.already_open ?? 0, failed: r?.failed ?? 0,
+          results: (r?.results ?? []).map((x: any) => (x?.browser ? { ...x, browser: browserView(x.browser) } : x)),
+        });
+      }
+      case "set_profile_status": {
+        if (!Array.isArray(args.ids) || !args.ids.length) return fail("ids is required (1 to 50 profile ids)");
+        if (args.status_label === undefined) return fail("status_label is required: a label, or null to clear it");
+        const r = await apiPost("/v1/profiles/bulk", { ids: args.ids, action: "set_status", status_label: args.status_label });
+        return ok({ results: r?.results ?? [] });
+      }
+      case "export_profile": {
+        if (typeof args.path !== "string" || !args.path) return fail("path is required: where to write the profile file");
+        const doc = await apiGet(`/v1/profiles/${seg(args.profile_id)}/export${args.cookies === false ? "?cookies=skip" : ""}`);
+        // The file holds live sign-ins: owner-only, and never over a file that is already there.
+        try { await writeFile(args.path, JSON.stringify(doc), { mode: 0o600, flag: "wx" }); } catch (e) {
+          return fail(`cannot write ${args.path}: ${(e as NodeJS.ErrnoException).code === "EEXIST" ? "the file already exists" : (e as Error).message}`);
+        }
+        return ok({
+          saved_to: args.path, name: doc?.name, cookies: Array.isArray(doc?.cookies) ? doc.cookies.length : null,
+          ...(doc?.cookies_reason ? { cookies_reason: doc.cookies_reason } : {}),
+          note: "The file contains live sign-ins. Keep it private; import_profile makes a new profile from it.",
+        });
+      }
+      case "import_profile": {
+        if (typeof args.path !== "string" || !args.path) return fail("path is required: the profile file to import");
+        let document: unknown;
+        try { document = JSON.parse(await readFile(args.path, "utf8")); } catch { return fail(`cannot read a profile file at ${args.path}`); }
+        const body: Record<string, unknown> = { document };
+        for (const k of ["name", "proxy_id", "persist_session"]) if (args[k] != null) body[k] = args[k];
+        if (args.proxy !== undefined) body.proxy = args.proxy;
+        const r = await apiPost("/v1/profiles/import", body, 90_000, args.idempotency_key ? { "Idempotency-Key": args.idempotency_key } : {});
+        return ok({ ...browserView(r), ...(r?.import ? { import: r.import } : {}) });
+      }
+      case "rotate_proxy": {
+        if (typeof args.proxy_id !== "string" || !args.proxy_id) return fail("proxy_id is required");
+        return ok(await apiPost(`/v1/proxies/${seg(args.proxy_id)}/rotate`, {}));
+      }
+      case "workspace_settings":
+        if (typeof args.require_proxy === "boolean") return ok(await apiPost("/v1/workspace/settings", { require_proxy: args.require_proxy }));
+        return ok(await apiGet("/v1/workspace/settings"));
       case "profile_runs": {
         const lim = Number(args.limit) > 0 ? `?limit=${Math.floor(Number(args.limit))}` : "";
         const r = await apiGet(`/v1/profiles/${seg(args.profile_id)}/sessions${lim}`);

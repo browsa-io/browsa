@@ -1,6 +1,9 @@
 // The `profiles` group: tools list, annotations, paths, bodies and error mapping against a mock API.
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { startMockApi, startMcp } from "./helpers.mjs";
 
 // Like mcp.call, with the answer's JSON as `body`.
@@ -27,6 +30,20 @@ const routes = {
   "DELETE /v1/profiles/agt_p1": () => [204, {}],
   "GET /v1/profiles/agt_p1/sessions": () => ({ sessions: [{ id: "s1", started_at: "t", closed_at: null, seconds: 5, cost_usd: "0.100", status: "running" }], total: 3 }),
   "GET /v1/agents": () => ({ agents: [{ id: "agt_b", mode: "burner" }, { id: "agt_i", mode: "persistent" }] }),
+  "DELETE /v1/profiles/agt_t1": () => ({ id: "agt_t1", state: "trashed", trashed_at: "t0", purge_after: "t30" }),
+  "POST /v1/profiles/agt_t1/restore": () => ({ restored: true, renewal_usd: "0.000", storage_usd: "0.000", profile: { id: "agt_t1", name: "old", state: "closed", status: "running" } }),
+  "POST /v1/profiles/agt_p1/restore": () => [409, { code: "PROFILE_NOT_TRASHED", error: "not in the trash" }],
+  "GET /v1/agents/agt_p1/network": () => ({ entries: [{ method: "GET", url: "https://example.com/?token=***", status: 200 }], next_cursor: "g.1", has_more: false, dropped: 0, cursor_reset: false, recording: true, capacity: 500 }),
+  "POST /v1/profiles/bulk-create": (b) => [201, { requested: b.count, created: b.count, failed: 0, not_started: 0, complete: true, charged_usd: "2.000", results: [] }],
+  "POST /v1/profiles/bulk": (b) => (b.action === "open"
+    ? { opened: 1, already_open: 0, failed: 0, results: [{ id: "agt_p1", ok: true, opened: true, browser: { id: "agt_p1", name: "shopper", cdp_http: "https://cdp/y" } }] }
+    : { results: b.ids.map((id) => ({ id, ok: true })) }),
+  "GET /v1/profiles/agt_p1/export": () => ({ format: "browsa.profile", version: 1, name: "shopper", cookies: [{ name: "sid", value: "SECRETVALUE", domain: ".example.com" }] }),
+  "POST /v1/profiles/import": (b) => [201, { id: "agt_p3", name: b.name ?? b.document.name, status: "running", cdp_http: "https://cdp/z", import: { dropped_extensions: [], cookies: { imported: 1, skipped: [] } } }],
+  "POST /v1/proxies/px1/rotate": () => ({ id: "px1", rotated: true, status: 200, elapsed_ms: 4, check: null }),
+  "POST /v1/proxies/px0/rotate": () => [409, { code: "NO_ROTATE_URL", error: "this proxy has no rotation link" }],
+  "GET /v1/workspace/settings": () => ({ require_proxy: false }),
+  "POST /v1/workspace/settings": (b) => ({ require_proxy: b.require_proxy }),
 };
 
 describe("profiles group", () => {
@@ -107,6 +124,78 @@ describe("profiles group", () => {
     const d = await mcp.call("delete_profile", { profile_id: "agt_p1" });
     assert.deepEqual(d.body, { deleted: "agt_p1" });
     assert.ok(api.calls.some((x) => x.method === "DELETE" && x.path === "/v1/profiles/agt_p1"));
+  });
+
+  test("trash: delete_profile reports the trash, list_trashed_profiles and restore_profile; network_log", async () => {
+    const d = await mcp.call("delete_profile", { profile_id: "agt_t1" });
+    assert.equal(d.body.trashed, "agt_t1");
+    assert.equal(d.body.purge_after, "t30");
+    await mcp.call("delete_profile", { profile_id: "agt_p1", permanent: true });
+    assert.deepEqual(api.calls.findLast((x) => x.method === "DELETE" && x.path === "/v1/profiles/agt_p1").query, { permanent: "true" });
+    const l = await mcp.call("list_trashed_profiles", { limit: 5 });
+    assert.equal(l.body.profiles[0].profile_id, "agt_p1");
+    assert.deepEqual(api.calls.findLast((x) => x.method === "GET" && x.path === "/v1/profiles").query, { state: "trashed", limit: "5" });
+    const r = await mcp.call("restore_profile", { profile_id: "agt_t1" });
+    assert.equal(r.body.restored, true);
+    assert.equal(r.body.profile.profile_id, "agt_t1");
+    const no = await mcp.call("restore_profile", { profile_id: "agt_p1" });
+    assert.equal(no.isError, true);
+    assert.equal(no.body.code, "PROFILE_NOT_TRASHED");
+    const n = await mcp.call("network_log", { browser_id: "agt_p1", since: "g.0", limit: 2 });
+    assert.equal(n.body.entries[0].url, "https://example.com/?token=***");
+    assert.equal(n.body.next_cursor, "g.1");
+    assert.deepEqual(api.calls.findLast((x) => x.path === "/v1/agents/agt_p1/network").query, { since: "g.0", limit: "2" });
+    assert.equal((await mcp.call("network_log", {})).isError, true);
+  });
+
+  test("bulk create, bulk open, status label, export and import by file, rotate, workspace settings", async () => {
+    const bc = await mcp.call("bulk_create_profiles", { count: 2, from_profile_id: "agt_p1", proxy_ids: ["a", "b"], name_pattern: "shop-{n}", idempotency_key: "k1" });
+    assert.equal(bc.body.complete, true);
+    const bcCall = api.last("/v1/profiles/bulk-create");
+    assert.deepEqual(bcCall.body, { count: 2, from_profile_id: "agt_p1", proxy_ids: ["a", "b"], name_pattern: "shop-{n}" });
+    assert.equal(bcCall.headers["idempotency-key"], "k1");
+
+    const bo = await mcp.call("bulk_open_profiles", { ids: ["agt_p1"], max_browsers: 1 });
+    assert.equal(bo.body.opened, 1);
+    assert.equal(bo.body.results[0].browser.profile_id, "agt_p1");
+    assert.deepEqual(api.last("/v1/profiles/bulk").body, { ids: ["agt_p1"], action: "open", max_browsers: 1 });
+    assert.ok(api.last("/v1/profiles/bulk").headers["idempotency-key"], "a random key when none is passed");
+    assert.equal((await mcp.call("bulk_open_profiles", { ids: ["agt_p1"] })).isError, true);
+
+    const st = await mcp.call("set_profile_status", { ids: ["agt_p1"], status_label: null });
+    assert.deepEqual(st.body.results, [{ id: "agt_p1", ok: true }]);
+    assert.deepEqual(api.last("/v1/profiles/bulk").body, { ids: ["agt_p1"], action: "set_status", status_label: null });
+
+    const dir = await mkdtemp(join(tmpdir(), "browsa-mcp-"));
+    const path = join(dir, "p.json");
+    const ex = await mcp.call("export_profile", { profile_id: "agt_p1", path });
+    assert.equal(ex.body.saved_to, path);
+    assert.equal(ex.body.cookies, 1);
+    assert.ok(!ex.text.includes("SECRETVALUE"), "cookie values stay out of the answer");
+    assert.equal(JSON.parse(await readFile(path, "utf8")).cookies[0].value, "SECRETVALUE");
+    assert.equal((await stat(path)).mode & 0o077, 0, "the file is owner-only");
+    assert.match((await mcp.call("export_profile", { profile_id: "agt_p1", path })).body.error, /already exists/);
+    await mcp.call("export_profile", { profile_id: "agt_p1", path: join(dir, "q.json"), cookies: false });
+    assert.deepEqual(api.last("/v1/profiles/agt_p1/export").query, { cookies: "skip" });
+
+    const im = await mcp.call("import_profile", { path, name: "copy", proxy: null });
+    assert.equal(im.body.profile_id, "agt_p3");
+    assert.equal(im.body.import.cookies.imported, 1);
+    const imBody = api.last("/v1/profiles/import").body;
+    assert.equal(imBody.name, "copy");
+    assert.equal(imBody.proxy, null);
+    assert.equal(imBody.document.format, "browsa.profile");
+    assert.equal((await mcp.call("import_profile", { path: join(dir, "nope.json") })).isError, true);
+    await rm(dir, { recursive: true });
+
+    assert.equal((await mcp.call("rotate_proxy", { proxy_id: "px1" })).body.rotated, true);
+    const no = await mcp.call("rotate_proxy", { proxy_id: "px0" });
+    assert.equal(no.isError, true);
+    assert.equal(no.body.code, "NO_ROTATE_URL");
+
+    assert.deepEqual((await mcp.call("workspace_settings", {})).body, { require_proxy: false });
+    assert.deepEqual((await mcp.call("workspace_settings", { require_proxy: true })).body, { require_proxy: true });
+    assert.deepEqual(api.last("/v1/workspace/settings").body, { require_proxy: true });
   });
 
   test("an API error keeps its code, status and message; a missing profile_id is refused", async () => {

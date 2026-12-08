@@ -638,9 +638,17 @@ class Client:
         record_recipe: Optional[bool] = None,
         secret_ids: Optional[List[str]] = None,
         save_secrets: Optional[bool] = None,
+        engine: Optional[str] = None,
         **extra: Any,
     ) -> Job:
         """POST /v1/tasks — submit a task; returns immediately with a job id.
+
+        engine: the engine of the task's own browser: "chrome" (the default,
+        the Chrome family) or "firefox" (the Firefox family). A task on
+        profile_id runs on that profile's engine. On the Firefox family
+        record_recipe, keep_browser, keep_open, the fingerprint options and
+        an os_type other than linux are 400 ENGINE_UNSUPPORTED, before
+        anything is charged.
 
         Which LLM key the task uses, first match wins:
 
@@ -760,6 +768,7 @@ class Client:
             "ja3_profile": ja3_profile,
             "initial_url": initial_url,
             "profile_id": profile_id,
+            "engine": engine,
             "webhook_url": webhook_url,
             "screen_resolution": screen_resolution,
             "webrtc_mode": webrtc_mode,
@@ -1603,8 +1612,17 @@ class Client:
                      proxy_id: Optional[str] = None,
                      idle_timeout: Optional[str] = None,
                      captcha: Optional[str] = None,
+                     engine: Optional[str] = None,
                      **opts: Any) -> dict:
         """POST /v1/agents — provision an agent.
+
+        engine: "chrome" (the default, the Chrome family, driven over CDP) or
+        "firefox" (the Firefox family: no CDP; the answer has
+        ``playwright_ws``, connect with Playwright 1.62.x
+        ``firefox.connect(playwright_ws, headers={"X-API-Key": key})``).
+        Linux identities only on the Firefox family; the options it cannot
+        take are 400 ENGINE_UNSUPPORTED. limits() lists ``engines`` and
+        ``engine_features``.
 
         ttl: how long it runs, e.g. "15m", "8h" (up to 24h), or
         "until_stopped" (runs until destroy_agent(), 30 min with nothing
@@ -1658,6 +1676,7 @@ class Client:
             "proxy": proxy, "proxy_id": proxy_id,
             "idle_timeout": idle_timeout,
             "captcha": captcha,
+            "engine": engine,
         }.items():
             if v is not None: body[k] = v
         body.update(opts)
@@ -2064,6 +2083,9 @@ class Client:
                        languages: Any = None,
                        startup: Optional[str] = None,
                        extensions: Optional[list[str]] = None,
+                       status_label: Optional[str] = None,
+                       storage_mode: Optional[str] = None,
+                       engine: Optional[str] = None,
                        idempotency_key: Optional[str] = None,
                        **opts: Any) -> dict:
         """POST /v1/profiles: create a saved profile and open its first
@@ -2078,7 +2100,15 @@ class Client:
         exit country), ``startup`` (``"start_page"`` or ``"restore"``) and
         ``extensions`` (up to 5 ids from list_extensions()) are saved with the
         profile. A timezone or language that does not match the exit country
-        can look unusual to a site. The older way is create_agent(persona=...)."""
+        can look unusual to a site. ``status_label`` is a label of your own
+        ("active", "warming_up", "banned"; a lower-case slug of at most 32
+        characters). ``storage_mode="clear_on_close"`` makes every browser on
+        the profile start with empty storage (the default "keep" keeps
+        cookies and logins). In a workspace that requires a proxy
+        (set_workspace_settings()), a create without one is 409
+        PROXY_REQUIRED. ``engine`` ("chrome", the default, or "firefox", the
+        Firefox family; see create_agent()) is fixed when the profile is
+        created. The older way is create_agent(persona=...)."""
         body: dict = {}
         for k, v in {
             "name": name, "notes": notes, "country": country, "os_type": os_type,
@@ -2089,6 +2119,8 @@ class Client:
             "proxy_id": proxy_id, "idle_timeout": idle_timeout, "captcha": captcha,
             "tags": tags, "favorite": favorite, "timezone": timezone,
             "languages": languages, "startup": startup, "extensions": extensions,
+            "status_label": status_label, "storage_mode": storage_mode,
+            "engine": engine,
         }.items():
             if v is not None:
                 body[k] = v
@@ -2098,16 +2130,24 @@ class Client:
 
     def list_profiles(self, *, include_deleted: bool = False, limit: Optional[int] = None,
                       status: Optional[str] = None, tag: Optional[str] = None,
-                      favorite: Optional[bool] = None) -> list[dict]:
+                      favorite: Optional[bool] = None, status_label: Optional[str] = None,
+                      q: Optional[str] = None, include_data_used: bool = False) -> list[dict]:
         """GET /v1/profiles: the workspace's saved profiles, newest first.
         Deleted ones only with ``include_deleted=True``. ``tag`` keeps the
         profiles carrying that tag (case-insensitive), ``favorite=True`` or
         ``False`` keeps the starred or the other ones, ``limit`` takes the
-        newest N (1 to 200, default 50). (list_identities() is the older
-        name and also returns temporary browsers.)"""
+        newest N (1 to 200, default 50). ``status_label`` keeps the profiles
+        with that status label (``status`` is the record's own status, not
+        the label). ``q`` searches (at most 200 characters): free words must
+        all be in the name or the notes; ``tag:x``, ``status:x`` (the label)
+        and ``state:x`` (open, closed, creating, deleted, failed) narrow the
+        list. ``include_data_used=True`` adds ``data_used`` to each profile.
+        (list_identities() is the older name and also returns temporary
+        browsers.)"""
         body = self._t.request("GET", "/v1/profiles", query={
             "limit": limit, "include_deleted": "true" if include_deleted else None, "status": status,
-            "tag": tag, "favorite": None if favorite is None else ("true" if favorite else "false")})
+            "tag": tag, "favorite": None if favorite is None else ("true" if favorite else "false"),
+            "status_label": status_label, "q": q, "include": "data_used" if include_data_used else None})
         return list((body or {}).get("agents") or []) if isinstance(body, dict) else []
 
     def profile_tags(self) -> list[dict]:
@@ -2121,12 +2161,150 @@ class Client:
         ``action`` is "close", "delete" (for good), "tag", "untag" (these two
         need ``tags``), "favorite" or "unfavorite". Returns one
         ``{"id", "ok", "error"?}`` per id, in the order sent: a failure on one
-        id does not raise, check ``ok``. There is no bulk open."""
+        id does not raise, check ``ok``. For the newer actions see
+        set_profile_status(), bulk_update_profiles() and
+        bulk_open_profiles()."""
         body: dict = {"ids": list(ids), "action": action}
         if tags is not None:
             body["tags"] = tags
         r = self._t.request("POST", "/v1/profiles/bulk", body=body)
         return list((r or {}).get("results") or []) if isinstance(r, dict) else []
+
+    def set_profile_status(self, ids: list[str], status_label: Optional[str]) -> list[dict]:
+        """POST /v1/profiles/bulk, action "set_status": set the status label
+        of 1 to 50 saved profiles ("active", "warming_up", "banned" or any
+        lower-case slug); ``None`` clears it. One ``{"id", "ok", "error"?}``
+        per id. For one profile, update_profile(status_label=...) does the
+        same. Free."""
+        r = self._t.request("POST", "/v1/profiles/bulk",
+                            body={"ids": list(ids), "action": "set_status", "status_label": status_label})
+        return list((r or {}).get("results") or []) if isinstance(r, dict) else []
+
+    def bulk_update_profiles(self, ids: list[str], settings: dict) -> list[dict]:
+        """POST /v1/profiles/bulk, action "update": apply the same
+        ``settings`` (the fields of update_profile() as the API names them,
+        for example ``{"timezone": "Europe/Berlin", "tags": ["eu"]}``) to 1
+        to 50 saved profiles. Each is checked as a single update; ``name`` is
+        refused. One ``{"id", "ok", "error"?}`` per id. Free."""
+        r = self._t.request("POST", "/v1/profiles/bulk",
+                            body={"ids": list(ids), "action": "update", "settings": settings})
+        return list((r or {}).get("results") or []) if isinstance(r, dict) else []
+
+    def bulk_open_profiles(self, ids: list[str], *, max_browsers: int,
+                           idempotency_key: Optional[str] = None) -> dict:
+        """POST /v1/profiles/bulk, action "open": open a browser on each
+        saved profile, at the price of open_profile(); one already open is
+        answered as it is, free. ``max_browsers`` is the most browsers this
+        call may open, at most the workspace's browser limit; more ids than
+        that is 422 TOO_MANY_PROFILES and nothing opens. Returns
+        ``{"opened", "already_open", "failed", "results": [{"id", "ok",
+        "opened"?, "browser"?, "error"?}]}``. The API needs an
+        Idempotency-Key: pass ``idempotency_key`` to make a retry safe; a
+        random one is sent when you leave it out."""
+        return self._t.request("POST", "/v1/profiles/bulk",
+                               body={"ids": list(ids), "action": "open", "max_browsers": max_browsers},
+                               extra_headers={"Idempotency-Key": idempotency_key or str(uuid.uuid4())})
+
+    def bulk_create_profiles(self, count: int, *, from_profile_id: Optional[str] = None,
+                             settings: Optional[dict] = None, proxy_ids: Optional[list[str]] = None,
+                             name_pattern: Optional[str] = None, start: Optional[int] = None,
+                             idempotency_key: Optional[str] = None) -> dict:
+        """POST /v1/profiles/bulk-create: 1 to 50 saved profiles from one
+        template, either an existing profile (``from_profile_id``, copied as
+        clone_profile() copies) or ``settings`` (the body of a single create
+        as the API names it, without name; ``{}`` for the defaults). Pass
+        exactly one. ``name_pattern`` names them ("shop-{n}"; ``{n}`` counts
+        from ``start``, default 1). With ``proxy_ids``, profile i gets saved
+        proxy i: at least ``count`` ids, none twice. Names, proxies, free
+        browser slots and the balance are checked before anything is created
+        or charged. Each profile costs what create_profile() costs and is
+        left closed. Returns ``{"requested", "created", "failed",
+        "not_started", "complete", "charged_usd", "results", "next_start"?}``:
+        when ``complete`` is False the run stopped early, and ``next_start``
+        is the ``start`` for a follow-up call. The API needs an
+        Idempotency-Key: pass ``idempotency_key`` to make a retry safe; a
+        random one is sent when you leave it out."""
+        body: dict = {"count": count}
+        for k, v in {"from_profile_id": from_profile_id, "settings": settings, "proxy_ids": proxy_ids,
+                     "name_pattern": name_pattern, "start": start}.items():
+            if v is not None:
+                body[k] = v
+        return self._t.request("POST", "/v1/profiles/bulk-create", body=body,
+                               extra_headers={"Idempotency-Key": idempotency_key or str(uuid.uuid4())})
+
+    def export_profile(self, profile_id: str, *, cookies: bool = True) -> dict:
+        """GET /v1/profiles/:id/export: the profile as one document (a dict:
+        name, settings, exit kind, tags, notes, favorite, status label and the
+        cookies of its open browser). The document contains live sign-ins:
+        whoever holds it can use the accounts the profile is signed in to, so
+        store it like a password. It never holds the fingerprint, a proxy's
+        address or password, or secrets. The cookies come from the open
+        browser: with none open this is ProfileError NO_OPEN_SESSION, or pass
+        ``cookies=False`` for the document without them. Needs an API key
+        without scopes or with the "profiles:write" scope."""
+        return self._t.request("GET", f"/v1/profiles/{_q(profile_id)}/export",
+                               query={"cookies": None if cookies else "skip"})
+
+    def import_profile(self, document: dict, *, name: Optional[str] = None, proxy: Any = _UNSET,
+                       proxy_id: Optional[str] = None, persist_session: Optional[bool] = None,
+                       idempotency_key: Optional[str] = None) -> dict:
+        """POST /v1/profiles/import: a new saved profile from the document
+        export_profile() returned. Priced and checked as create_profile(),
+        with a new id and a new fingerprint; the document's cookies are set in
+        its first browser and the answer's ``import`` says what was set.
+        ``name`` wins over the document's. A document from a profile on a
+        saved proxy or a proxy of your own does not carry that proxy: pass
+        ``proxy`` (``None`` for none) or ``proxy_id``, else ProfileError
+        PROXY_NOT_COPYABLE. ``persist_session=True`` keeps cookies without an
+        expiry for 30 days."""
+        body: dict = {"document": document}
+        if name is not None:
+            body["name"] = name
+        if proxy is not _UNSET:
+            body["proxy"] = proxy
+        if proxy_id is not None:
+            body["proxy_id"] = proxy_id
+        if persist_session is not None:
+            body["persist_session"] = persist_session
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
+        return self._t.request("POST", "/v1/profiles/import", body=body, extra_headers=headers)
+
+    # ── Workspace settings and saved proxies ──────────────────────
+
+    def workspace_settings(self) -> dict:
+        """GET /v1/workspace/settings: ``{"require_proxy": bool}``."""
+        return self._t.request("GET", "/v1/workspace/settings")
+
+    def set_workspace_settings(self, *, require_proxy: bool) -> dict:
+        """PUT /v1/workspace/settings. ``require_proxy=True``: a browser or
+        saved profile created or opened without a proxy (your own, a saved
+        one, or Browsa's proxy network) is refused with 409 PROXY_REQUIRED and
+        nothing is charged. Returns the settings as stored."""
+        return self._t.request("PUT", "/v1/workspace/settings", body={"require_proxy": require_proxy})
+
+    def create_proxy(self, **fields: Any) -> dict:
+        """POST /v1/proxies: save the settings of a proxy of your own
+        (``name``, ``type``, ``host``, ``port`` or ``server``, ``username``,
+        ``password``, ``country``) so ``proxy_id`` can stand in for ``proxy``.
+        ``rotate_url`` is your proxy provider's link that changes the exit
+        address; like the password it is stored encrypted and never returned
+        (the proxy shows ``has_rotate_url``)."""
+        return self._t.request("POST", "/v1/proxies", body=fields)
+
+    def update_proxy(self, proxy_id: str, **fields: Any) -> dict:
+        """PATCH /v1/proxies/:id: change the fields you pass.
+        ``rotate_url=""`` removes the rotation link."""
+        return self._t.request("PATCH", f"/v1/proxies/{_q(proxy_id)}", body=fields)
+
+    def rotate_proxy(self, proxy_id: str) -> dict:
+        """POST /v1/proxies/:id/rotate: request the saved proxy's rotation
+        link once and check the proxy again: ``{"id", "rotated", "status",
+        "elapsed_ms", "check", "check_error"?}``. ``rotated`` True means the
+        link answered 2xx; compare ``check["exit"]["ip"]`` with the address
+        before. Once a minute per proxy (RateLimitError). 409 NO_ROTATE_URL
+        without a link, 422 PROXY_ROTATE_FAILED when the link did not answer
+        2xx in time."""
+        return self._t.request("POST", f"/v1/proxies/{_q(proxy_id)}/rotate")
 
     def clone_profile(self, profile_id: str, *, name: Optional[str] = None,
                       tags: Optional[list[str]] = None, proxy: Any = _UNSET,
@@ -2171,7 +2349,9 @@ class Client:
                        timezone: Optional[str] = None,
                        languages: Any = None,
                        startup: Optional[str] = None,
-                       extensions: Optional[list[str]] = None) -> dict:
+                       extensions: Optional[list[str]] = None,
+                       status_label: Any = _UNSET,
+                       storage_mode: Optional[str] = None) -> dict:
         """PATCH /v1/profiles/:id: set any of ``name``, ``notes``, ``tags``
         (replaces the whole list; ``[]`` clears it) and ``favorite``. A field
         you leave out stays; an empty string clears name or notes. Free.
@@ -2193,8 +2373,16 @@ class Client:
         change: SESSION_OPEN while a browser is open, applied from the next
         open_profile(). ``os_type`` can't be changed (ProfileError
         SETTING_FIXED). A timezone or language that does not match the exit
-        country can look unusual to a site."""
+        country can look unusual to a site.
+
+        ``status_label`` sets the profile's status label (``None`` clears
+        it). ``storage_mode`` is "keep" or "clear_on_close" (every browser
+        starts with empty storage) and takes effect at the next open."""
         body: dict = {}
+        if status_label is not _UNSET:
+            body["status_label"] = status_label
+        if storage_mode is not None:
+            body["storage_mode"] = storage_mode
         if name is not None:
             body["name"] = name
         if notes is not None:
@@ -2222,10 +2410,38 @@ class Client:
             raise ValueError("update_profile: pass at least one field to change (name, notes, tags, favorite, proxy, proxy_id, country or a setting)")
         return self._t.request("PATCH", f"/v1/profiles/{profile_id}", body=body)
 
-    def delete_profile(self, profile_id: str) -> None:
-        """DELETE /v1/profiles/:id: deletes the profile for good, with its
-        cookies and logins. To stop only the browser use close_profile()."""
-        self._t.request("DELETE", f"/v1/profiles/{profile_id}")
+    def delete_profile(self, profile_id: str, *, permanent: bool = False) -> Optional[dict]:
+        """DELETE /v1/profiles/:id. Where the trash is on, the profile moves
+        to the trash and the answer is ``{"id", "state": "trashed",
+        "trashed_at", "purge_after"}``: restore_profile() brings it back until
+        ``purge_after``. Elsewhere, and always with ``permanent=True``, it is
+        deleted for good with its cookies and logins and None is returned.
+        To stop only the browser use close_profile()."""
+        return self._t.request("DELETE", f"/v1/profiles/{profile_id}",
+                               query={"permanent": "true" if permanent else None}) or None
+
+    def list_trashed_profiles(self, *, limit: Optional[int] = None) -> list[dict]:
+        """GET /v1/profiles?state=trashed: the saved profiles in the trash,
+        each with ``trashed_at`` and ``purge_after``."""
+        body = self._t.request("GET", "/v1/profiles", query={"state": "trashed", "limit": limit})
+        return list((body or {}).get("agents") or []) if isinstance(body, dict) else []
+
+    def restore_profile(self, profile_id: str) -> dict:
+        """POST /v1/profiles/:id/restore: take a saved profile back out of the
+        trash: ``{"restored": True, "renewal_usd", "storage_usd", "profile"}``
+        (the two amounts are what the restore charged). 409
+        PROFILE_NOT_TRASHED when it is not there, 410 TRASH_EXPIRED after
+        ``purge_after``."""
+        return self._t.request("POST", f"/v1/profiles/{profile_id}/restore")
+
+    def network_log(self, agent_id: str, *, since: Optional[str] = None, limit: Optional[int] = None) -> dict:
+        """GET /v1/agents/:id/network: the requests a running browser's pages
+        made, oldest first (a NetworkLog), with masked addresses and header
+        names only: no header values, bodies or cookies. It records while a
+        page-view session is attached, that is after observe() or act().
+        ``since`` is the ``next_cursor`` of the answer before; ``limit`` is 1
+        to 200 (default 100). Free."""
+        return self._t.request("GET", f"/v1/agents/{agent_id}/network", query={"since": since, "limit": limit})
 
     def open_profile(self, profile_id: str, *, start_url: Optional[str] = None,
                      country: Optional[str] = None, ttl: Optional[str] = None,
@@ -2292,7 +2508,8 @@ class Client:
         cookies = body.get("cookies") or []
         return {"cookies": cookies, "count": body.get("count", len(cookies))}
 
-    def import_profile_cookies(self, profile_id: str, cookies: Any) -> dict:
+    def import_profile_cookies(self, profile_id: str, cookies: Any, *, format: Optional[str] = None,
+                               domain: Optional[str] = None, persist_session: Optional[bool] = None) -> dict:
         """POST /v1/profiles/:id/cookies: set cookies in the browser open on
         the profile. Pass a list of cookies (this API's shape or a browser
         cookie export) or the text of a cookies.txt file (Netscape format) as a
@@ -2300,12 +2517,31 @@ class Client:
         others are set: ``{"imported": n, "skipped": [{"index", "name",
         "reason"}]}``; an ``adjusted`` list is added when the API reports one.
         At most 5000 cookies and 4 MB. Needs an open browser (ProfileError
-        NO_OPEN_SESSION)."""
-        body = {"format": "netscape", "text": cookies} if isinstance(cookies, str) else {"cookies": cookies}
+        NO_OPEN_SESSION).
+
+        Where the API reads any common format: a dict is sent as it is (a
+        storageState ``{"cookies": [...], "origins": [...]}``), and a string
+        with ``format="header"`` (a Cookie header, with ``domain`` for its
+        site) or ``format="auto"`` (told apart by content) is sent as that; a
+        string without ``format`` stays a cookies.txt. ``persist_session=True``
+        keeps cookies without an expiry for 30 days. The answer then also has
+        ``format`` and ``repaired`` (what was fixed so a cookie could be set)
+        and, for a storageState, ``ignored``."""
+        if isinstance(cookies, str):
+            body: dict = {"format": format or "netscape", "text": cookies}
+        elif isinstance(cookies, dict):
+            body = dict(cookies)
+        else:
+            body = {"cookies": cookies}
+        if domain is not None:
+            body["domain"] = domain
+        if persist_session is not None:
+            body["persist_session"] = persist_session
         r = self._t.request("POST", f"/v1/profiles/{_q(profile_id)}/cookies", body=body) or {}
         out = {"imported": r.get("imported", 0), "skipped": r.get("skipped") or []}
-        if "adjusted" in r:
-            out["adjusted"] = r["adjusted"]
+        for k in ("adjusted", "repaired", "format", "ignored"):
+            if k in r:
+                out[k] = r[k]
         return out
 
     def list_extensions(self) -> list[dict]:
@@ -2637,6 +2873,39 @@ class AsyncClient:
     async def profile_tags(self) -> list[dict]:
         return await asyncio.to_thread(self._sync.profile_tags)
 
+    async def set_profile_status(self, ids: list[str], status_label: Optional[str]) -> list[dict]:
+        return await asyncio.to_thread(self._sync.set_profile_status, ids, status_label)
+
+    async def bulk_update_profiles(self, ids: list[str], settings: dict) -> list[dict]:
+        return await asyncio.to_thread(self._sync.bulk_update_profiles, ids, settings)
+
+    async def bulk_open_profiles(self, ids: list[str], **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.bulk_open_profiles, ids, **kw)
+
+    async def bulk_create_profiles(self, count: int, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.bulk_create_profiles, count, **kw)
+
+    async def export_profile(self, profile_id: str, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.export_profile, profile_id, **kw)
+
+    async def import_profile(self, document: dict, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.import_profile, document, **kw)
+
+    async def workspace_settings(self) -> dict:
+        return await asyncio.to_thread(self._sync.workspace_settings)
+
+    async def set_workspace_settings(self, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.set_workspace_settings, **kw)
+
+    async def create_proxy(self, **fields: Any) -> dict:
+        return await asyncio.to_thread(self._sync.create_proxy, **fields)
+
+    async def update_proxy(self, proxy_id: str, **fields: Any) -> dict:
+        return await asyncio.to_thread(self._sync.update_proxy, proxy_id, **fields)
+
+    async def rotate_proxy(self, proxy_id: str) -> dict:
+        return await asyncio.to_thread(self._sync.rotate_proxy, proxy_id)
+
     async def open_profile(self, profile_id: str, **kw: Any) -> dict:
         return await asyncio.to_thread(self._sync.open_profile, profile_id, **kw)
 
@@ -2652,14 +2921,23 @@ class AsyncClient:
     async def close_profile(self, profile_id: str) -> dict:
         return await asyncio.to_thread(self._sync.close_profile, profile_id)
 
-    async def delete_profile(self, profile_id: str) -> None:
-        await asyncio.to_thread(self._sync.delete_profile, profile_id)
+    async def delete_profile(self, profile_id: str, **kw: Any) -> Optional[dict]:
+        return await asyncio.to_thread(self._sync.delete_profile, profile_id, **kw)
+
+    async def list_trashed_profiles(self, **kw: Any) -> list[dict]:
+        return await asyncio.to_thread(self._sync.list_trashed_profiles, **kw)
+
+    async def restore_profile(self, profile_id: str) -> dict:
+        return await asyncio.to_thread(self._sync.restore_profile, profile_id)
+
+    async def network_log(self, agent_id: str, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.network_log, agent_id, **kw)
 
     async def profile_cookies(self, profile_id: str, **kw: Any) -> dict:
         return await asyncio.to_thread(self._sync.profile_cookies, profile_id, **kw)
 
-    async def import_profile_cookies(self, profile_id: str, cookies: Any) -> dict:
-        return await asyncio.to_thread(self._sync.import_profile_cookies, profile_id, cookies)
+    async def import_profile_cookies(self, profile_id: str, cookies: Any, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.import_profile_cookies, profile_id, cookies, **kw)
 
     async def list_extensions(self) -> list[dict]:
         return await asyncio.to_thread(self._sync.list_extensions)

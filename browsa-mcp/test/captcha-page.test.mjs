@@ -110,8 +110,8 @@ describe("captcha_page: groups and the tool list", () => {
 
     mcp = await startMcp(undefined, { BROWSA_MCP_TOOLS: "all" }).init();
     names = (await mcp.tools()).map((t) => t.name);
-    assert.equal(names.length, 51);
-    assert.equal(new Set(names).size, 51);
+    assert.equal(names.length, 61);
+    assert.equal(new Set(names).size, 61);
     mcp.kill();
   });
 
@@ -311,7 +311,7 @@ describe("resilience: retries and an offline start", () => {
     const t0 = Date.now();
     const mcp = await startMcp("http://127.0.0.1:9", { ...ENV, BROWSA_MCP_TOOLS: "all" }).init();
     try {
-      assert.equal((await mcp.tools()).length, 51);
+      assert.equal((await mcp.tools()).length, 61);
       assert.ok(Date.now() - t0 < 3000, "startup waited on the network");
       const b = json(await mcp.call("detect_captcha", withCaptcha.turnstileImplicit));
       assert.equal(b.catalogue.source, "bundled");

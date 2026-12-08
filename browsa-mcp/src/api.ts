@@ -31,9 +31,9 @@ export async function apiGet(path: string, timeoutMs = 90_000): Promise<any> {
     () => ({ headers: headers(false), signal: AbortSignal.timeout(timeoutMs) }), { idempotent: true }));
 }
 
-export async function apiPost(path: string, payload: unknown, timeoutMs = 90_000): Promise<any> {
+export async function apiPost(path: string, payload: unknown, timeoutMs = 90_000, extraHeaders: Record<string, string> = {}): Promise<any> {
   return parse(await fetchRetry(`${BASE_URL}${path}`, () => ({
-    method: "POST", headers: headers(true), body: JSON.stringify(payload ?? {}), signal: AbortSignal.timeout(timeoutMs),
+    method: "POST", headers: { ...headers(true), ...extraHeaders }, body: JSON.stringify(payload ?? {}), signal: AbortSignal.timeout(timeoutMs),
   }), { idempotent: false }));
 }
 

@@ -88,6 +88,7 @@ export const legacyTools = [
         },
         max_steps: { type: "integer", description: "Max agent steps. Default 25. Increase for complex multi-page tasks." },
         initial_url: { type: "string", description: "Optional pre-navigation URL (saves the first agent step)." },
+        engine: { type: "string", enum: ["chrome", "firefox"], description: "Engine of the task's own browser: \"chrome\" (default, the Chrome family) or \"firefox\" (the Firefox family). A task on profile_id runs on that profile's engine." },
         ja3_profile: {
           type: "string",
           description: "TLS handshake spoof profile (e.g. macos_chrome_137). Useful for TLS-fingerprinted sites.",
@@ -192,6 +193,7 @@ export const legacyTools = [
         idle_timeout: { type: "string", description: "Stop after this long with nothing connected, e.g. \"10m\"; \"off\" = never." },
         country: { type: "string", description: "ISO-2 country, e.g. \"us\". Takes effect only with a proxy." },
         os_type: { type: "string", description: "Operating system the browser presents, e.g. \"macos\", \"windows\"." },
+        engine: { type: "string", enum: ["chrome", "firefox"], description: "\"chrome\" (default): the Chrome family, driven over CDP. \"firefox\": the Firefox family, no CDP: the answer has one socket address for the matching automation client instead of cdp_http. Linux only." },
         captcha: { type: "string", enum: ["auto", "off"], description: "\"auto\" (default): Browsa solves a captcha widget in this browser by itself while you drive it, charged per solve. \"off\": it never touches the browser." },
         profile_id: {
           type: "string",
@@ -839,6 +841,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
             initialUrl: args.initial_url,
             ja3Profile: args.ja3_profile,
             profileId: args.profile_id,
+            engine: typeof args.engine === "string" && args.engine ? args.engine : undefined,
             // Sent as is (snake_case) and only when given.
             secret_ids: Array.isArray(args.secret_ids) && args.secret_ids.length ? args.secret_ids : undefined,
             save_secrets: typeof args.save_secrets === "boolean" ? args.save_secrets : undefined,
@@ -903,6 +906,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           agent_id: args.profile_id,
           proxy: args.proxy,
           captcha: args.captcha,
+          engine: args.engine,
         });
         return ok({
           browser_id: a.id,
@@ -911,6 +915,8 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           // X-API-Key: <your key>; cdp_url is the page socket.
           cdp_http: a.cdp_http,
           cdp_url: a.cdp_url,
+          // A Firefox family browser: no CDP, one Playwright socket.
+          ...(a.playwright_ws ? { playwright_ws: a.playwright_ws } : {}),
           live_url: a.live_url,
           expires_at: a.expires_at,
           credits_charged: a.cost_credits,

@@ -1,7 +1,7 @@
 // Settings from the environment and the command line. Nothing here writes
 // a file: the server keeps its state in memory only.
 
-export const VERSION = "0.14.0";
+export const VERSION = "0.15.0";
 
 /** What to say when the API answers 409 PROFILE_IN_USE: one automated job per saved profile at a time. */
 export const PROFILE_IN_USE_TEXT =
@@ -90,7 +90,7 @@ export const GROUPS: Record<string, string[]> = {
   cdp: ["start_browser", "stop_browser"],
   captcha: ["solve_captcha_task", "list_captcha_types", "report_captcha_result"],
   captcha_page: ["detect_captcha", "solve_captcha_on_page", "captcha_allowance"],
-  profiles: ["list_profiles", "create_profile", "open_profile", "close_profile", "update_profile", "delete_profile", "profile_runs", "clone_profile", "bulk_profiles", "profile_cookies", "import_profile_cookies", "list_extensions", "add_extension", "delete_extension"],
+  profiles: ["list_profiles", "create_profile", "open_profile", "close_profile", "update_profile", "delete_profile", "profile_runs", "clone_profile", "bulk_profiles", "profile_cookies", "import_profile_cookies", "list_extensions", "add_extension", "delete_extension", "list_trashed_profiles", "restore_profile", "network_log", "bulk_create_profiles", "bulk_open_profiles", "set_profile_status", "export_profile", "import_profile", "rotate_proxy", "workspace_settings"],
   admin: ["credits", "list_browsers", "list_identities", "proxy_network", "list_llm_keys", "list_models"],
 };
 

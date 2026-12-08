@@ -94,6 +94,18 @@ PROFILE_ERROR_CODES = (
 )
 
 
+class HeldByHumanError(APIError):
+    """409 HELD_BY_HUMAN: a person is controlling the browser in the live
+    view, so ``act`` and the captcha solve call were refused; nothing was done
+    or charged. Send the call again after ``retry_after_s`` seconds (1 to 30).
+
+    It is an APIError, so ``except APIError`` still catches it."""
+
+    @property
+    def retry_after_s(self) -> Optional[int]:
+        return self.body.get("retry_after_s") if isinstance(self.body, dict) else None
+
+
 class TimeoutError(BrowsaError):  # noqa: A001 — shadows builtin intentionally
     """Local: the SDK timed out waiting on a long-poll or socket read."""
 
@@ -115,6 +127,8 @@ def from_response(status: int, body: Any) -> BrowsaError:
         cls = RateLimitError
     elif status == 400 and code == "INVALID_ID":
         cls = InvalidIDError
+    elif code == "HELD_BY_HUMAN":
+        cls = HeldByHumanError
     elif code in PROFILE_ERROR_CODES:
         cls = ProfileError
     elif status == 404 or code == "NOT_FOUND":

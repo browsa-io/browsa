@@ -2,6 +2,35 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.14.0 (npm `browsa` and PyPI `browsa`), 0.15.0 (`@browsa/mcp`), 2026-12-08
+
+No breaking change. Each feature works where the API has it switched on; elsewhere its fields are absent and its routes answer 404.
+
+### Added on 2026-12-08: Phantom, Firefox family
+
+- npm `browsa`: `createAgent`, `createProfile` and `createTask` / `runTask` take `engine` (`"chrome"`, the default, or `"firefox"`; type `Engine`). The answers type `engine` and `playwright_ws`, the socket of a Firefox family browser: connect with Playwright 1.62.x, `firefox.connect(agent.playwright_ws, { headers: { "X-API-Key": apiKey } })`.
+- PyPI `browsa`: the same on `Client` and `AsyncClient`: `create_agent(engine=)`, `create_profile(engine=)`, `create_task(engine=)` / `run_task(engine=)`; `BrowserUsageFields` and `ProfileFields` have `engine` and `playwright_ws`.
+- `@browsa/mcp`: `start_browser`, `create_profile` and `run_task` take `engine`; `start_browser` and the profile tools show `playwright_ws` when the API sends it. The default ten tools cost what they did.
+- The Firefox family has no CDP, so `cdp_http` and `cdp_url` are absent on it. Not available on it: cookie import and export, fingerprint options, downloads, observe and act, the network log, extensions and a start URL; Linux identities only. The API answers `ENGINE_UNSUPPORTED` for those. `engine` already reached the API on earlier SDK versions as an extra option; it is now typed and documented.
+
+### Added on 2026-12-08: organising, bulk work, export and proxy controls
+
+- npm `browsa`: `createProfile` and `updateProfile` take `statusLabel` (a label of your own such as `active`, `warming_up`, `banned`; `null` clears it on update) and `storageMode` (`"keep"` or `"clear_on_close"`: every browser on the profile starts with empty storage). `listProfiles` takes `statusLabel`, `q` (search: free words, `tag:x`, `status:x`, `state:x`) and `includeDataUsed`. New methods: `setProfileStatus(ids, label)`, `bulkUpdateProfiles(ids, settings)`, `bulkOpenProfiles(ids, { maxBrowsers })`, `bulkCreateProfiles({ count, fromProfileId | settings, proxyIds, namePattern, start })`, `exportProfile(id, { cookies })`, `importProfile(document, { name, proxy, proxyId, persistSession })`, `workspaceSettings()`, `setWorkspaceSettings({ require_proxy })`, `createProxy(fields)`, `updateProxy(id, fields)` (both take `rotate_url`) and `rotateProxy(id)`. `importProfileCookies` also takes a storageState object, and a string with `{ format: "header" | "auto", domain, persistSession }`; its answer may carry `repaired`, `format` and `ignored`. Types `ProfileDataUsed`, `ProfileStorageMode`, `ProfileDocument`, `ProfileBulkOpenResult`, `ProfileBulkCreateResult`, `BulkCreateProfilesOptions`, `ImportProfileOptions`, `WorkspaceSettings`, `ProxyRotation`; `ProfileFields` has `status_label`, `storage_mode` and `data_used`.
+- PyPI `browsa`: the same on `Client` and `AsyncClient`: `create_profile(status_label=, storage_mode=)`, `update_profile(status_label=, storage_mode=)`, `list_profiles(status_label=, q=, include_data_used=)`, `set_profile_status`, `bulk_update_profiles`, `bulk_open_profiles(ids, max_browsers=)`, `bulk_create_profiles(count, from_profile_id= | settings=, proxy_ids=, name_pattern=, start=)`, `export_profile(id, cookies=)`, `import_profile(document, name=, proxy=, proxy_id=, persist_session=)`, `workspace_settings`, `set_workspace_settings(require_proxy=)`, `create_proxy`, `update_proxy`, `rotate_proxy`, and `import_profile_cookies(id, cookies, format=, domain=, persist_session=)`. Typed dict `ProfileDataUsed`; `ProfileFields` and `CookieImportResult` have the new keys.
+- `@browsa/mcp`: seven tools in the `profiles` group (now 24; `BROWSA_MCP_TOOLS=all` lists 61): `set_profile_status`, `bulk_create_profiles`, `bulk_open_profiles`, `export_profile`, `import_profile`, `rotate_proxy` and `workspace_settings`. `export_profile` writes the profile to a file on the machine the server runs on and `import_profile` reads one: the cookies are never shown to the model. The profile tools show `status_label`, `storage_mode` and `data_used` when the API sends them. The default ten tools cost what they did.
+
+### Added on 2026-12-07: trash, exit check, human hold, network log
+
+- npm `browsa`: `deleteProfile(id, { permanent })` returns the trash answer (`ProfileTrashed`, with `purge_after`) when the profile went to the trash, and nothing when it was deleted for good. New methods `listTrashedProfiles({ limit })`, `restoreProfile(id)` (`ProfileRestored`) and `networkLog(agentId, { since, limit })` (`NetworkLog`, `NetworkEntry`). Typed `exit_check` (`ExitCheck`) and `control` on a browser. New error class `HeldByHumanError` (409 `HELD_BY_HUMAN`, with `retryAfterS`): `act()` and the captcha solve call are refused while a person is controlling the browser in the live view. `ProfileState` adds `"trashed"`; `ProfileFields` has `trashed_at` and `purge_after`.
+- PyPI `browsa`: the same on `Client` and `AsyncClient`: `delete_profile(id, permanent=)`, `list_trashed_profiles(limit=)`, `restore_profile`, `network_log(agent_id, since=, limit=)`, `HeldByHumanError` (`retry_after_s`), typed dicts `ExitCheck`, `NetworkEntry`, `NetworkLog`.
+- `@browsa/mcp`: `list_trashed_profiles`, `restore_profile` and `network_log` in the `profiles` group; `delete_profile` takes `permanent` and reports the trash; `HELD_BY_HUMAN` is a plain tool error that says to wait and retry.
+
+### Notes
+
+- An exported profile contains live sign-ins: whoever holds the file can use the accounts the profile is signed in to. Store it like a password. Export and import need an API key without scopes or with the `profiles:write` scope.
+- Bulk create and bulk open need an `Idempotency-Key`. The SDKs and the MCP server send a random one when you pass none; pass your own to make a retry safe.
+- `deleteProfile` / `delete_profile` used to return nothing in every case. Where the trash is on it now returns the trash answer.
+
 ## 0.13.0 (npm `browsa` and PyPI `browsa`), 0.14.0 (`@browsa/mcp`), 2026-12-03
 
 No breaking change. Every existing method, tool, command and name works as before. Jobs can now run on a saved profile from the SDKs, and the profile's size and state are typed.

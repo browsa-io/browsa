@@ -624,6 +624,50 @@ class BrowserExit(TypedDict):
     country: Optional[str]
 
 
+class ExitCheck(TypedDict):
+    """``exit_check``: does the exit match the location the browser or
+    profile is pinned to. ``status`` is "match", "mismatch" (``fields`` names
+    the pinned values that differ: "timezone", "languages", "country") or
+    "unchecked" (nothing is known about the exit, or ``fields`` names the
+    values that could not be compared). ``exit`` is what is known about the
+    exit (``country``, ``city``, ``timezone``, ``listed``) or None."""
+    status: str
+    fields: list
+    exit: Optional[dict]
+
+
+class NetworkEntry(TypedDict, total=False):
+    """One finished request of ``network_log()``. ``url`` is masked; header
+    values, bodies and cookies are never in it. ``failure_reason`` only when
+    ``failed``."""
+    method: str
+    url: str
+    status: int
+    resource_type: str
+    started_at: str
+    duration_ms: int
+    request_header_names: list
+    response_header_names: list
+    from_cache: bool
+    failed: bool
+    failure_reason: str
+
+
+class NetworkLog(TypedDict):
+    """What ``network_log()`` returns. Pass ``next_cursor`` as ``since`` on
+    the next call. ``dropped``: entries after ``since`` no longer kept.
+    ``cursor_reset`` True: ``since`` was not a cursor of the current log and
+    the answer starts again from the oldest entry kept. ``recording``: a
+    page-view session (observe or act) is attached to the browser now."""
+    entries: list
+    next_cursor: str
+    has_more: bool
+    dropped: int
+    cursor_reset: bool
+    recording: bool
+    capacity: int
+
+
 class BrowserUsageFields(TypedDict, total=False):
     """Fields added to the browser dict on 2026-12-02. ``create_agent`` and
     ``get_agent`` return a plain dict; these keys are there when the API sends
@@ -637,6 +681,18 @@ class BrowserUsageFields(TypedDict, total=False):
     net_charged_usd: str
     credits_refunded_usd: str
     captcha: list
+    # exit_check: on create_agent, create_profile, open_profile and, when it
+    # changes the exit or the location, update_profile.
+    exit_check: ExitCheck
+    # control: a running browser only. "human" while a person is controlling it
+    # in the live view (act then raises HeldByHumanError), else "agent".
+    control: str
+    # engine: "chrome" (the Chrome family) or "firefox" (the Firefox family).
+    engine: str
+    # playwright_ws: Firefox family browsers only, while running (a saved
+    # profile: while a browser is open on it). Connect with Playwright 1.62.x:
+    # firefox.connect(playwright_ws, headers={"X-API-Key": key}).
+    playwright_ws: str
 
 
 class OpenSession(TypedDict):
@@ -684,6 +740,19 @@ class ExitSetting(TypedDict, total=False):
     changed_at: str
 
 
+class ProfileDataUsed(TypedDict, total=False):
+    """``data_used`` on a saved profile: the lifetime total of the data it
+    moved through Browsa's proxy network. ``usd`` is what that data was
+    charged, ``sessions`` how many sessions used the network. A profile on
+    its own proxy or none that never used the network has only
+    ``{"metered": False}``: it is not measured."""
+    metered: bool
+    bytes: int
+    usd: str
+    sessions: int
+    since: Optional[str]
+
+
 class ProfileFields(TypedDict, total=False):
     """Fields a browser dict carries about saved profiles. ``kind`` is
     "profile" (a saved profile) or "temporary" (every other browser); the
@@ -704,8 +773,13 @@ class ProfileFields(TypedDict, total=False):
     above the included part adds at the next renewal, "0.000" within it) and
     ``storage_over_limit`` (True above 5 GB; a warning, nothing is blocked).
 
-    Optional, not on every API version yet: ``state`` ("open", "closed" or
-    "deleted") and, from ``get_profile()``, ``used_by`` (ProfileUsedBy)."""
+    Optional, not on every API version yet: ``state`` ("open", "closed",
+    "deleted" or "trashed"), ``trashed_at`` and ``purge_after`` (a profile in
+    the trash: ``restore_profile()`` works until ``purge_after``) and, from
+    ``get_profile()``, ``used_by`` (ProfileUsedBy). Also optional:
+    ``status_label`` (a label of your own, None when unset), ``storage_mode``
+    ("keep" or "clear_on_close") and ``data_used`` (ProfileDataUsed; from
+    ``list_profiles()`` only with ``include_data_used=True``)."""
     kind: str
     name: str
     notes: str
@@ -724,7 +798,14 @@ class ProfileFields(TypedDict, total=False):
     storage_extra_usd_per_30d: str
     storage_over_limit: bool
     state: str
+    trashed_at: str
+    purge_after: str
     used_by: ProfileUsedBy
+    status_label: Optional[str]
+    storage_mode: str
+    data_used: ProfileDataUsed
+    engine: str
+    playwright_ws: str
 
 
 class ExtensionRef(TypedDict, total=False):
@@ -770,8 +851,15 @@ class _CookieImportBase(TypedDict):
 
 class CookieImportResult(_CookieImportBase, total=False):
     """What ``import_profile_cookies()`` returns. ``adjusted`` (cookies that
-    were set after a change) is there only when the API reports any."""
+    were set after a change) is there only when the API reports any. Where
+    the API reads any common format it adds ``format`` ("json",
+    "storage_state", "netscape" or "header"), ``repaired`` (``[{"index",
+    "name", "domain", "reason"}]``: what was fixed so a cookie could be set)
+    and, for a storageState, ``ignored`` (``{"origins": n}``)."""
     adjusted: list
+    repaired: list
+    format: str
+    ignored: dict
 
 
 class ProfileTag(TypedDict):

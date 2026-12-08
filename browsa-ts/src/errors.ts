@@ -54,3 +54,18 @@ export type ProfileErrorCode = typeof PROFILE_ERROR_CODES[number];
  * It is an APIError, so `instanceof APIError` still matches.
  */
 export class ProfileError extends APIError { constructor(...a: ConstructorParameters<typeof BrowsaError>) { super(...a); this.name = "ProfileError"; } }
+
+/**
+ * 409 `HELD_BY_HUMAN`: a person is controlling the browser in the live view,
+ * so act() and the captcha solve call were refused; nothing was done or
+ * charged. Send the call again after `retryAfterS` seconds (1 to 30).
+ * It is an APIError, so `instanceof APIError` still matches.
+ */
+export class HeldByHumanError extends APIError {
+  retryAfterS?: number;
+  constructor(msg: string, opts: ConstructorParameters<typeof BrowsaError>[1] & { retryAfterS?: number } = {}) {
+    super(msg, opts);
+    this.name = "HeldByHumanError";
+    this.retryAfterS = opts.retryAfterS;
+  }
+}

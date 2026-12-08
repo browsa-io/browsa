@@ -326,6 +326,16 @@ export interface BrowserExit {
   country: string | null;
 }
 
+/** Does the exit match the location the browser or profile is pinned to (`exit_check`). */
+export interface ExitCheck {
+  /** "match": every pinned value agrees with the exit. "mismatch": `fields` names the ones that differ. "unchecked": nothing is known about the exit, or `fields` names the values that could not be compared. */
+  status: "match" | "mismatch" | "unchecked";
+  /** Any of "timezone", "languages", "country". Empty for "match". */
+  fields: string[];
+  /** What is known about the exit; null when nothing is. */
+  exit: { country: string; city: string; timezone: string; listed: boolean } | null;
+}
+
 /**
  * Fields added to the browser object on 2026-12-02. All optional: each is
  * unset when the API does not send it (an older browser, or the create
@@ -342,7 +352,18 @@ export interface BrowserUsageFields {
   credits_refunded_usd?: string;
   /** The captchas met in this browser, oldest first (latest 30). Unset when none. */
   captcha?: CaptchaAttempt[];
+  /** On createAgent(), createProfile(), openProfile() and, when it changes the exit or the location, updateProfile(). Unset where the API does not send it. */
+  exit_check?: ExitCheck;
+  /** A running browser only: "human" while a person is controlling it in the live view (act() then throws HeldByHumanError), "agent" otherwise. Unset where the API does not send it. */
+  control?: "human" | "agent";
+  /** "chrome" (the Chrome family) or "firefox" (the Firefox family). Fixed when a saved profile is created. */
+  engine?: Engine;
+  /** Firefox family browsers only, while running (a saved profile: while a browser is open on it). Connect with Playwright 1.62.x: `firefox.connect(playwright_ws, { headers: { "X-API-Key": apiKey } })`. */
+  playwright_ws?: string;
 }
+
+/** The browser engine: "chrome" (the default, the Chrome family, driven over CDP) or "firefox" (the Firefox family: no CDP, driven through `playwright_ws`). limits() lists `engines` and `engine_features`. */
+export type Engine = "chrome" | "firefox";
 
 /** The exact dollar amount that comes with a charge or a reservation (price list v3). */
 export interface WithCostUsd {
@@ -656,6 +677,14 @@ export interface CreateTaskOptions {
   ja3Profile?: string;
   initialUrl?: string;
   /**
+   * The engine of the task's own browser: "chrome" (default) or "firefox"
+   * (the Firefox family). A task on profileId runs on that profile's engine.
+   * On the Firefox family recordRecipe, keepBrowser, keepOpen, the
+   * fingerprint options and an osType other than linux are 400
+   * ENGINE_UNSUPPORTED, before anything is charged.
+   */
+  engine?: Engine;
+  /**
    * Run on this saved profile (its cookies, logins and settings). A task on
    * a closed profile opens its browser and closes it when the task ends
    * (cookies and tabs saved), billed per minute; keepBrowser or keepOpen
@@ -789,7 +818,7 @@ export interface StreamJobEventsOptions {
   signal?: AbortSignal;
 }
 
-export { BrowsaError, APIError, AuthError, RateLimitError, InvalidIDError, NotFoundError, TimeoutError, ProfileError, PROFILE_ERROR_CODES } from "./errors";
+export { BrowsaError, APIError, AuthError, RateLimitError, InvalidIDError, NotFoundError, TimeoutError, ProfileError, HeldByHumanError, PROFILE_ERROR_CODES } from "./errors";
 export type { ProfileErrorCode } from "./errors";
 export type { ErrorEnvelope } from "./errors";
 export {
@@ -802,10 +831,13 @@ export type {
   GeeTestSlideSolution, CloudflareSolution, TextQuestionSolution, DragDropSolution, BoundingBoxSolution,
   CaptchaCost, CaptchaReport, CaptchaTypeInfo,
 } from "./captcha";
-import { BrowsaError, APIError, AuthError, RateLimitError, InvalidIDError, NotFoundError, TimeoutError, ProfileError, PROFILE_ERROR_CODES } from "./errors";
+import { BrowsaError, APIError, AuthError, RateLimitError, InvalidIDError, NotFoundError, TimeoutError, ProfileError, HeldByHumanError, PROFILE_ERROR_CODES } from "./errors";
 import type { ErrorEnvelope } from "./errors";
 
 const DEFAULT_BASE_URL = "https://browsa.io";
+
+/** An Idempotency-Key for the calls the API refuses without one. */
+const randomKey = (): string => globalThis.crypto?.randomUUID?.() ?? `sdk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 /** Browser connections (CDP over WebSocket) have a host of their own that no
  *  CDN sits in front of. The API's cdp_http / cdp_url always win; this is
  *  only the fallback connect() builds when an agent carries no CDP address.
@@ -1124,6 +1156,9 @@ function throwForStatus(status: number, body: ErrorEnvelope, retryAfter?: number
   if (status === 400 && code === "INVALID_ID") {
     throw new InvalidIDError(msg, { code, requestId, status, body });
   }
+  if (code === "HELD_BY_HUMAN") {
+    throw new HeldByHumanError(msg, { code, requestId, status, body, retryAfterS: (body as any)?.retry_after_s });
+  }
   if (code && (PROFILE_ERROR_CODES as readonly string[]).includes(code)) {
     throw new ProfileError(msg, { code, requestId, status, body });
   }
@@ -1170,7 +1205,53 @@ export interface SessionStartedBy {
 }
 
 /** A saved profile's state: "open" (a browser is open), "closed" or "deleted". */
-export type ProfileState = "open" | "closed" | "deleted";
+export type ProfileState = "open" | "closed" | "deleted" | "trashed";
+
+/** What deleteProfile() answers when the profile went to the trash. */
+export interface ProfileTrashed {
+  id: string;
+  state: "trashed";
+  trashed_at: string;
+  /** Until then restoreProfile() brings it back; after it the profile is deleted for good. */
+  purge_after: string;
+}
+
+/** What restoreProfile() answers. `renewal_usd` and `storage_usd` are what the restore charged. */
+export interface ProfileRestored {
+  restored: boolean;
+  renewal_usd: string;
+  storage_usd: string;
+  profile: Profile;
+}
+
+/** One finished request of networkLog(). Header values, bodies and cookies are never in it; `url` is masked. */
+export interface NetworkEntry {
+  method: string;
+  url: string;
+  status: number;
+  resource_type: string;
+  started_at: string;
+  duration_ms: number;
+  request_header_names: string[];
+  response_header_names: string[];
+  from_cache: boolean;
+  failed: boolean;
+  failure_reason?: string;
+}
+
+/** What networkLog() answers. Pass `next_cursor` as `since` on the next call. */
+export interface NetworkLog {
+  entries: NetworkEntry[];
+  next_cursor: string;
+  has_more: boolean;
+  /** Entries after `since` that are no longer kept. */
+  dropped: number;
+  /** true: `since` was not a cursor of the current log; the answer starts again from the oldest entry kept. */
+  cursor_reset: boolean;
+  /** A page-view session (observe() or act()) is attached to the browser now. */
+  recording: boolean;
+  capacity: number;
+}
 
 /** What uses a saved profile (getProfile()): the robots and schedules that run on it, and the job running now. */
 export interface ProfileUsedBy {
@@ -1204,7 +1285,113 @@ export interface ProfileBulkResult {
   error?: { code: string; message?: string };
 }
 
-/** The action of bulkProfiles(). There is no bulk open. */
+/** What bulkOpenProfiles() answers. */
+export interface ProfileBulkOpenResult {
+  /** Browsers this call opened. */
+  opened: number;
+  /** Profiles whose browser was already open (nothing charged). */
+  already_open: number;
+  failed: number;
+  /** One per id, in the order sent. `opened` false: a browser was already open. `browser` is what openProfile() answers. An id the call had no time left for has error code NOT_STARTED. */
+  results: Array<ProfileBulkResult & { opened?: boolean; browser?: Profile }>;
+}
+
+/** Options for bulkCreateProfiles(). Pass exactly one of `fromProfileId` and `settings`. */
+export interface BulkCreateProfilesOptions {
+  /** 1 to 50. */
+  count: number;
+  /** A saved profile whose settings are copied, as cloneProfile() copies them. */
+  fromProfileId?: string;
+  /** The body of a single create as the API names it (snake_case), without name; {} for the defaults. */
+  settings?: Record<string, any>;
+  /** Saved proxies, one per profile, in order: at least `count` ids, none twice. */
+  proxyIds?: string[];
+  /** Default "profile-{n}". Must contain {n} when count is above 1. */
+  namePattern?: string;
+  /** The first value of {n}. Default 1. */
+  start?: number;
+  /** The API needs an Idempotency-Key. Pass one to make a retry safe; a random one is sent when you leave it out. */
+  idempotencyKey?: string;
+}
+
+/** What bulkCreateProfiles() answers. `complete` false: the run stopped early; `next_start` is the `start` for a follow-up call. */
+export interface ProfileBulkCreateResult {
+  requested: number;
+  created: number;
+  failed: number;
+  not_started: number;
+  complete: boolean;
+  charged_usd: string;
+  next_start?: number;
+  results: Array<{ index: number; name: string; proxy_id?: string; ok: boolean; id?: string; cost_usd?: string; warning?: string; error?: { code: string; message?: string } }>;
+}
+
+/** `data_used` on a saved profile: the lifetime total of the data it moved through Browsa's proxy network. Only `metered: false` for a profile on its own proxy or none that never used the network. */
+export interface ProfileDataUsed {
+  metered: boolean;
+  bytes?: number;
+  /** What that data was charged, US dollars. */
+  usd?: string;
+  /** Sessions that used the network. */
+  sessions?: number;
+  since?: string | null;
+}
+
+/** "keep" (default): cookies and logins are kept between browsers. "clear_on_close": the profile keeps its fingerprint, settings and exit, and every browser starts with empty storage. */
+export type ProfileStorageMode = "keep" | "clear_on_close";
+
+/**
+ * A saved profile as a file (exportProfile()). Its cookies are live sign-ins:
+ * whoever holds the document can use the accounts the profile is signed in
+ * to, so store it like a password.
+ */
+export interface ProfileDocument {
+  format: "browsa.profile";
+  version: number;
+  exported_at?: string;
+  name?: string;
+  settings?: Record<string, any>;
+  exit?: { kind: "none" | "network" | "saved_proxy" | "own_proxy" | "unknown"; network?: string; country?: string };
+  tags?: string[];
+  notes?: string;
+  favorite?: boolean;
+  status_label?: string;
+  /** null when they were not read (`cookies_reason`: "profile_closed" or "skipped"). */
+  cookies?: Cookie[] | null;
+  cookies_reason?: string;
+}
+
+/** Options for importProfile(). */
+export interface ImportProfileOptions {
+  /** Wins over the document's name. */
+  name?: string;
+  /** The new profile's exit, for a document that does not carry one; null for none. */
+  proxy?: Proxy | Record<string, any> | null;
+  proxyId?: string;
+  /** true keeps the document's cookies without an expiry for 30 days. */
+  persistSession?: boolean;
+  idempotencyKey?: string;
+}
+
+/** The workspace's settings (workspaceSettings()). */
+export interface WorkspaceSettings {
+  /** true: every browser must leave through a proxy (your own or Browsa's proxy network); a create or open without one is 409 PROXY_REQUIRED. */
+  require_proxy: boolean;
+}
+
+/** What rotateProxy() answers. `rotated` true means the link answered 2xx; compare `check.exit.ip` with the address before. */
+export interface ProxyRotation {
+  id: string;
+  rotated: boolean;
+  /** The HTTP status the link answered. */
+  status: number;
+  elapsed_ms: number;
+  /** A fresh check of the proxy; null when it could not run (`check_error` says why). */
+  check: Record<string, any> | null;
+  check_error?: { code: string; message: string };
+}
+
+/** The action of bulkProfiles(). For the newer actions see setProfileStatus(), bulkUpdateProfiles() and bulkOpenProfiles(). */
 export type ProfileBulkAction = "close" | "delete" | "tag" | "untag" | "favorite" | "unfavorite";
 
 /** How a new browser on a saved profile starts: "start_page" (default) or "restore" (reopen the tabs of the last session). */
@@ -1241,6 +1428,12 @@ export interface CookieImportResult {
   skipped: Array<{ index: number; name?: string; reason: string }>;
   /** Cookies that were set after a change, when the API reports any (one entry each). */
   adjusted?: Array<Record<string, any>>;
+  /** Where the API reads any common format: what was fixed so a cookie could be set. */
+  repaired?: Array<{ index: number; name: string; domain: string; reason: string }>;
+  /** Where the API reads any common format: the format the body was read as. */
+  format?: "json" | "storage_state" | "netscape" | "header" | string;
+  /** For a storageState: what was not used. */
+  ignored?: { origins?: number };
 }
 
 /** The fields a saved profile adds to a browser object. */
@@ -1281,8 +1474,17 @@ export interface ProfileFields {
   storage_over_limit?: boolean;
   /** "open", "closed" or "deleted". Not on every API version yet, so optional. */
   state?: ProfileState;
+  /** A profile in the trash: when it was deleted, and until when restoreProfile() brings it back. */
+  trashed_at?: string;
+  purge_after?: string;
   /** getProfile() only, and not on every API version yet: the robots and schedules that use the profile and the job running on it. */
   used_by?: ProfileUsedBy;
+  /** A label of your own ("active", "warming_up", "banned"); null when unset. Unset where the API does not send it. */
+  status_label?: string | null;
+  /** Unset where the API does not send it. */
+  storage_mode?: ProfileStorageMode;
+  /** From getProfile(); from listProfiles() only with `includeDataUsed`. Unset where the API does not send it. */
+  data_used?: ProfileDataUsed;
 }
 
 /** A saved profile as the API returns it. */
@@ -1335,6 +1537,12 @@ export interface CreateProfileOptions {
   startup?: ProfileStartup;
   /** Up to 5 ids from listExtensions(), loaded by the profile's browsers. */
   extensions?: string[];
+  /** A label of your own: a lower-case slug of at most 32 characters ("active", "warming_up", "banned"). */
+  statusLabel?: string;
+  /** "clear_on_close": every browser on the profile starts with empty storage. Default "keep". */
+  storageMode?: ProfileStorageMode;
+  /** "chrome" (default) or "firefox" (the Firefox family, see createAgent()). Fixed when the profile is created. */
+  engine?: Engine;
   /** Sent as the Idempotency-Key header: a retry with the same key does not charge twice. */
   idempotencyKey?: string;
   [k: string]: any;
@@ -1364,6 +1572,12 @@ export interface ListProfilesOptions {
   tag?: string;
   /** true: only favorites; false: only the others. */
   favorite?: boolean;
+  /** Only profiles with this status label (`status` is the record's own status, not the label). */
+  statusLabel?: string;
+  /** Search, at most 200 characters: free words (name or notes), `tag:x`, `status:x` (the label), `state:x` (open, closed, creating, deleted, failed). */
+  q?: string;
+  /** Add `data_used` to each profile. */
+  includeDataUsed?: boolean;
 }
 
 /** Options for updateProfile(). A field left out stays as it is. */
@@ -1397,6 +1611,10 @@ export interface UpdateProfileOptions {
   startup?: ProfileStartup;
   /** Replaces the list with up to 5 ids from listExtensions(); [] removes them all. */
   extensions?: string[];
+  /** The profile's status label; null clears it. */
+  statusLabel?: string | null;
+  /** Takes effect at the next open. */
+  storageMode?: ProfileStorageMode;
 }
 
 /** Options for cloneProfile(). */
@@ -3312,6 +3530,8 @@ export class Client {
     proxy?: Proxy; proxyId?: string;
     /** "auto" (default): Browsa solves a captcha widget in this browser by itself while your code drives it, charged per solve. "off": it never touches the browser. */
     captcha?: "auto" | "off";
+    /** "chrome" (default) or "firefox" (the Firefox family: no CDP; the answer has `playwright_ws`, Linux identities only, and the options it cannot take are 400 ENGINE_UNSUPPORTED). */
+    engine?: Engine;
     [k: string]: any;
   } = {}): Promise<Record<string, any> & WithCostUsd & BrowserUsageFields> {
     const body: Record<string, any> = {};
@@ -3665,7 +3885,7 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
       osType: "os_type", ja3Profile: "ja3_profile", screenResolution: "screen_resolution",
       webrtcMode: "webrtc_mode", geolocationMode: "geolocation_mode", geolocationData: "geolocation_data",
       mediaDevicesMode: "media_devices_mode", portScanProtection: "port_scan_protection",
-      proxyId: "proxy_id", idleTimeout: "idle_timeout",
+      proxyId: "proxy_id", idleTimeout: "idle_timeout", statusLabel: "status_label", storageMode: "storage_mode",
     };
     const body: Record<string, any> = {};
     for (const [k, v] of Object.entries(rest)) if (v != null) body[map[k] ?? k] = v;
@@ -3674,12 +3894,13 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     });
   }
 
-  /** GET /v1/profiles: the workspace's saved profiles, newest first. Deleted ones only with `includeDeleted`; `tag`, `favorite` and `limit` narrow the list. */
+  /** GET /v1/profiles: the workspace's saved profiles, newest first. Deleted ones only with `includeDeleted`; `tag`, `favorite`, `statusLabel`, `q` and `limit` narrow the list. */
   async listProfiles(opts: ListProfilesOptions = {}): Promise<Profile[]> {
     const r = await this.request<{ agents?: Profile[] }>("GET", "/v1/profiles", {
       query: {
         limit: opts.limit, include_deleted: opts.includeDeleted ? "true" : undefined, status: opts.status,
         tag: opts.tag, favorite: opts.favorite == null ? undefined : String(opts.favorite),
+        status_label: opts.statusLabel, q: opts.q, include: opts.includeDataUsed ? "data_used" : undefined,
       },
     });
     return r.agents || [];
@@ -3694,13 +3915,144 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
   /**
    * POST /v1/profiles/bulk: one action on 1 to 50 saved profiles. `tag` and
    * `untag` need `tags`. One result per id, in the order sent: a failure on
-   * one id does not throw, check `ok`. There is no bulk open.
+   * one id does not throw, check `ok`.
    */
   async bulkProfiles(ids: string[], action: ProfileBulkAction, opts: { tags?: string[] } = {}): Promise<ProfileBulkResult[]> {
     const body: Record<string, any> = { ids, action };
     if (opts.tags !== undefined) body.tags = opts.tags;
     const r = await this.request<{ results?: ProfileBulkResult[] }>("POST", "/v1/profiles/bulk", { body });
     return r.results || [];
+  }
+
+  /**
+   * POST /v1/profiles/bulk, action "set_status": set the status label of 1 to
+   * 50 saved profiles; null clears it. One result per id. For one profile,
+   * updateProfile(id, { statusLabel }) does the same. Free.
+   */
+  async setProfileStatus(ids: string[], statusLabel: string | null): Promise<ProfileBulkResult[]> {
+    const r = await this.request<{ results?: ProfileBulkResult[] }>("POST", "/v1/profiles/bulk", {
+      body: { ids, action: "set_status", status_label: statusLabel },
+    });
+    return r.results || [];
+  }
+
+  /**
+   * POST /v1/profiles/bulk, action "update": apply the same `settings` (the
+   * fields of PATCH /v1/profiles/{id} as the API names them, for example
+   * { timezone: "Europe/Berlin", tags: ["eu"] }) to 1 to 50 saved profiles.
+   * Each is checked as a single update; `name` is refused. Free.
+   */
+  async bulkUpdateProfiles(ids: string[], settings: Record<string, any>): Promise<ProfileBulkResult[]> {
+    const r = await this.request<{ results?: ProfileBulkResult[] }>("POST", "/v1/profiles/bulk", {
+      body: { ids, action: "update", settings },
+    });
+    return r.results || [];
+  }
+
+  /**
+   * POST /v1/profiles/bulk, action "open": open a browser on each saved
+   * profile, at the price of openProfile(); one already open is answered as
+   * it is, free. `maxBrowsers` is the most browsers this call may open, at
+   * most the workspace's browser limit; more ids than that is 422
+   * TOO_MANY_PROFILES and nothing opens. The API needs an Idempotency-Key:
+   * pass `idempotencyKey` to make a retry safe; a random one is sent when you
+   * leave it out.
+   */
+  async bulkOpenProfiles(ids: string[], opts: { maxBrowsers: number; idempotencyKey?: string }): Promise<ProfileBulkOpenResult> {
+    return this.request("POST", "/v1/profiles/bulk", {
+      body: { ids, action: "open", max_browsers: opts.maxBrowsers },
+      extraHeaders: { "Idempotency-Key": opts.idempotencyKey || randomKey() },
+    });
+  }
+
+  /**
+   * POST /v1/profiles/bulk-create: 1 to 50 saved profiles from one template.
+   * Names, proxies, free browser slots and the balance are checked before
+   * anything is created or charged. Each profile costs what createProfile()
+   * costs and is left closed. `complete` false means the run stopped early.
+   */
+  async bulkCreateProfiles(opts: BulkCreateProfilesOptions): Promise<ProfileBulkCreateResult> {
+    const body: Record<string, any> = { count: opts.count };
+    if (opts.fromProfileId !== undefined) body.from_profile_id = opts.fromProfileId;
+    if (opts.settings !== undefined) body.settings = opts.settings;
+    if (opts.proxyIds !== undefined) body.proxy_ids = opts.proxyIds;
+    if (opts.namePattern !== undefined) body.name_pattern = opts.namePattern;
+    if (opts.start !== undefined) body.start = opts.start;
+    return this.request("POST", "/v1/profiles/bulk-create", {
+      body, extraHeaders: { "Idempotency-Key": opts.idempotencyKey || randomKey() },
+    });
+  }
+
+  /**
+   * GET /v1/profiles/{id}/export: the profile as one document. It contains
+   * live sign-ins: whoever holds it can use the accounts the profile is
+   * signed in to, so store it like a password. It never holds the
+   * fingerprint, a proxy's address or password, or secrets. The cookies come
+   * from the open browser: with none open this is a ProfileError
+   * NO_OPEN_SESSION, or pass `cookies: false` for the document without them.
+   * Needs an API key without scopes or with the "profiles:write" scope.
+   */
+  async exportProfile(profileId: string, opts: { cookies?: boolean } = {}): Promise<ProfileDocument> {
+    return this.request("GET", `/v1/profiles/${encodeURIComponent(profileId)}/export`, {
+      query: { cookies: opts.cookies === false ? "skip" : undefined },
+    });
+  }
+
+  /**
+   * POST /v1/profiles/import: a new saved profile from the document
+   * exportProfile() returned. Priced and checked as createProfile(), with a
+   * new id and a new fingerprint; the document's cookies are set in its first
+   * browser and the answer's `import` says what was set. A document from a
+   * profile on a saved proxy or a proxy of your own does not carry that
+   * proxy: pass `proxy` (null for none) or `proxyId`, else ProfileError
+   * PROXY_NOT_COPYABLE.
+   */
+  async importProfile(document: ProfileDocument, opts: ImportProfileOptions = {}): Promise<Profile & { import?: { dropped_extensions: string[]; cookies: (Partial<CookieImportResult> & { error?: { code: string; message: string } }) | null } }> {
+    const body: Record<string, any> = { document };
+    if (opts.name !== undefined) body.name = opts.name;
+    if (opts.proxy !== undefined) body.proxy = opts.proxy;
+    if (opts.proxyId !== undefined) body.proxy_id = opts.proxyId;
+    if (opts.persistSession !== undefined) body.persist_session = opts.persistSession;
+    return this.request("POST", "/v1/profiles/import", {
+      body, extraHeaders: opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : undefined,
+    });
+  }
+
+  /** GET /v1/workspace/settings. */
+  async workspaceSettings(): Promise<WorkspaceSettings> {
+    return this.request("GET", "/v1/workspace/settings");
+  }
+
+  /** PUT /v1/workspace/settings. `require_proxy: true`: a browser or saved profile created or opened without a proxy is refused with 409 PROXY_REQUIRED and nothing is charged. */
+  async setWorkspaceSettings(settings: WorkspaceSettings): Promise<WorkspaceSettings> {
+    return this.request("PUT", "/v1/workspace/settings", { body: { require_proxy: settings.require_proxy } });
+  }
+
+  /**
+   * POST /v1/proxies: save the settings of a proxy of your own (`name`,
+   * `type`, `host`, `port` or `server`, `username`, `password`, `country`,
+   * as the API names them) so `proxyId` can stand in for `proxy`.
+   * `rotate_url` is your proxy provider's link that changes the exit
+   * address; like the password it is stored encrypted and never returned
+   * (the proxy shows `has_rotate_url`).
+   */
+  async createProxy(fields: Record<string, any>): Promise<Record<string, any>> {
+    return this.request("POST", "/v1/proxies", { body: fields });
+  }
+
+  /** PATCH /v1/proxies/{id}: change the fields you pass. `rotate_url: ""` removes the rotation link. */
+  async updateProxy(proxyId: string, fields: Record<string, any>): Promise<Record<string, any>> {
+    return this.request("PATCH", `/v1/proxies/${encodeURIComponent(proxyId)}`, { body: fields });
+  }
+
+  /**
+   * POST /v1/proxies/{id}/rotate: request the saved proxy's rotation link
+   * once and check the proxy again. Once a minute per proxy (RateLimitError).
+   * 409 NO_ROTATE_URL without a link, 422 PROXY_ROTATE_FAILED when the link
+   * did not answer 2xx in time.
+   */
+  async rotateProxy(proxyId: string): Promise<ProxyRotation> {
+    return this.request("POST", `/v1/proxies/${encodeURIComponent(proxyId)}/rotate`);
   }
 
   /**
@@ -3758,6 +4110,7 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
       geolocationMode: "geolocation_mode", geolocationData: "geolocation_data",
       mediaDevicesMode: "media_devices_mode", portScanProtection: "port_scan_protection",
       captcha: "captcha", timezone: "timezone", languages: "languages", startup: "startup", extensions: "extensions",
+      statusLabel: "status_label", storageMode: "storage_mode",
     };
     for (const [k, wire] of Object.entries(settings)) {
       const v = (opts as Record<string, unknown>)[k];
@@ -3766,9 +4119,44 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     return this.request("PATCH", `/v1/profiles/${encodeURIComponent(profileId)}`, { body });
   }
 
-  /** DELETE /v1/profiles/{id}: deletes the profile for good, with its cookies and logins. To stop only the browser, use closeProfile(). */
-  async deleteProfile(profileId: string): Promise<void> {
-    await this.request("DELETE", `/v1/profiles/${encodeURIComponent(profileId)}`);
+  /**
+   * DELETE /v1/profiles/{id}. Where the trash is on, the profile moves to the
+   * trash and the answer says until when restoreProfile() brings it back
+   * (`purge_after`); elsewhere, and always with `permanent: true`, it is
+   * deleted for good with its cookies and logins and nothing is returned.
+   * To stop only the browser, use closeProfile().
+   */
+  async deleteProfile(profileId: string, opts: { permanent?: boolean } = {}): Promise<ProfileTrashed | undefined> {
+    const r = await this.request<ProfileTrashed | undefined>("DELETE", `/v1/profiles/${encodeURIComponent(profileId)}`, {
+      query: { permanent: opts.permanent ? "true" : undefined },
+    });
+    return r || undefined;
+  }
+
+  /** GET /v1/profiles?state=trashed: the saved profiles in the trash, each with `trashed_at` and `purge_after`. */
+  async listTrashedProfiles(opts: { limit?: number } = {}): Promise<Profile[]> {
+    const r = await this.request<{ agents?: Profile[] }>("GET", "/v1/profiles", { query: { state: "trashed", limit: opts.limit } });
+    return r.agents || [];
+  }
+
+  /**
+   * POST /v1/profiles/{id}/restore: take a saved profile back out of the
+   * trash. 409 PROFILE_NOT_TRASHED when it is not there, 410 TRASH_EXPIRED
+   * after `purge_after`.
+   */
+  async restoreProfile(profileId: string): Promise<ProfileRestored> {
+    return this.request("POST", `/v1/profiles/${encodeURIComponent(profileId)}/restore`);
+  }
+
+  /**
+   * GET /v1/agents/{id}/network: the requests a running browser's pages made,
+   * oldest first, with masked addresses and header names only (no header
+   * values, bodies or cookies). It records while a page-view session is
+   * attached, that is after observe() or act(). `since` is the `next_cursor`
+   * of the answer before; `limit` is 1 to 200 (default 100). Free.
+   */
+  async networkLog(agentId: string, opts: { since?: string; limit?: number } = {}): Promise<NetworkLog> {
+    return this.request("GET", `/v1/agents/${encodeURIComponent(agentId)}/network`, { query: { since: opts.since, limit: opts.limit } });
   }
 
   /**
@@ -3830,12 +4218,30 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
    * export) or the text of a cookies.txt file (Netscape format). Cookies that
    * can't be used are listed in `skipped`; the others are set. At most 5000
    * cookies and 4 MB. Needs an open browser (ProfileError NO_OPEN_SESSION).
+   *
+   * Where the API reads any common format: an object is sent as it is (a
+   * storageState `{ cookies, origins }`), and a string with `format: "header"`
+   * (a Cookie header, with `domain` for its site) or `format: "auto"` (told
+   * apart by content) is sent as that; a string without `format` stays a
+   * cookies.txt. `persistSession: true` keeps cookies without an expiry for
+   * 30 days. The answer then also has `format`, `repaired` and, for a
+   * storageState, `ignored`.
    */
-  async importProfileCookies(profileId: string, cookies: Cookie[] | Record<string, any>[] | string): Promise<CookieImportResult> {
-    const body = typeof cookies === "string" ? { format: "netscape", text: cookies } : { cookies };
+  async importProfileCookies(
+    profileId: string,
+    cookies: Cookie[] | Record<string, any>[] | Record<string, any> | string,
+    opts: { format?: "netscape" | "header" | "auto"; domain?: string; persistSession?: boolean } = {},
+  ): Promise<CookieImportResult> {
+    const body: Record<string, any> = typeof cookies === "string" ? { format: opts.format ?? "netscape", text: cookies }
+      : Array.isArray(cookies) ? { cookies } : { ...cookies };
+    if (opts.domain !== undefined) body.domain = opts.domain;
+    if (opts.persistSession !== undefined) body.persist_session = opts.persistSession;
     const r = await this.request<Partial<CookieImportResult>>("POST", `/v1/profiles/${encodeURIComponent(profileId)}/cookies`, { body });
     const out: CookieImportResult = { imported: r.imported ?? 0, skipped: r.skipped ?? [] };
     if (r.adjusted !== undefined) out.adjusted = r.adjusted;
+    if (r.repaired !== undefined) out.repaired = r.repaired;
+    if (r.format !== undefined) out.format = r.format;
+    if (r.ignored !== undefined) out.ignored = r.ignored;
     return out;
   }
 

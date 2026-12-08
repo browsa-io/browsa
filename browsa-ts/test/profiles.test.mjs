@@ -6,7 +6,7 @@ import http from "node:http";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { Client, NotFoundError, APIError, AuthError } from "../dist/index.js";
+import { Client, NotFoundError, APIError, AuthError, HeldByHumanError } from "../dist/index.js";
 
 const run = promisify(execFile);
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -102,6 +102,96 @@ test("errors map to the usual classes", async () => {
   await assert.rejects(() => bad.updateProfile("agt_p1", { name: "x".repeat(81) }), (e) => e.status === 400 && e.code === "INVALID_REQUEST");
   const un = new Client({ apiKey: "agt_live_test", fetch: async () => json({ error: "bad key", code: "UNAUTHORIZED" }, 401) });
   await assert.rejects(() => un.listProfiles(), AuthError);
+});
+
+test("trash, restore, network log and the human hold", async () => {
+  const trashed = { id: "agt_t1", state: "trashed", trashed_at: "t0", purge_after: "t30" };
+  const { c, seen } = recorder((m, p) => {
+    if (p.endsWith("/act")) return json({ error: "A person is controlling this browser", code: "HELD_BY_HUMAN", retry_after_s: 12, control: "human" }, 409);
+    if (p.endsWith("/network")) return json({ entries: [{ method: "GET", url: "https://e.com/?token=***" }], next_cursor: "g.1", has_more: false });
+    if (p.endsWith("/restore")) return json({ restored: true, renewal_usd: "0.000", storage_usd: "0.000", profile: { id: "agt_t1", state: "closed" } });
+    if (m === "DELETE") return seen.at(-1).query.permanent ? new Response(null, { status: 204 }) : json(trashed);
+    return json({ agents: [trashed] });
+  });
+  assert.equal((await c.deleteProfile("agt_t1")).purge_after, "t30");
+  assert.equal(await c.deleteProfile("agt_t1", { permanent: true }), undefined);
+  assert.deepEqual(await c.listTrashedProfiles({ limit: 5 }), [trashed]);
+  assert.equal((await c.restoreProfile("agt_t1")).profile.state, "closed");
+  assert.equal((await c.networkLog("agt_t1", { since: "g.0", limit: 2 })).next_cursor, "g.1");
+  assert.deepEqual(seen.map((s) => [s.method, s.path, s.query]), [
+    ["DELETE", "/v1/profiles/agt_t1", {}],
+    ["DELETE", "/v1/profiles/agt_t1", { permanent: "true" }],
+    ["GET", "/v1/profiles", { state: "trashed", limit: "5" }],
+    ["POST", "/v1/profiles/agt_t1/restore", {}],
+    ["GET", "/v1/agents/agt_t1/network", { since: "g.0", limit: "2" }],
+  ]);
+  await assert.rejects(() => c.act("agt_t1", { action: "click", id: 1 }),
+    (e) => e instanceof HeldByHumanError && e instanceof APIError && e.retryAfterS === 12 && e.status === 409);
+});
+
+test("status label, storage mode, search and the bulk calls", async () => {
+  const { c, seen } = recorder((m, p) => {
+    if (p.endsWith("/bulk-create")) return json({ requested: 2, created: 2, complete: true, results: [] }, 201);
+    if (p.endsWith("/bulk")) return json({ results: [{ id: "agt_p1", ok: true }], opened: 1, already_open: 0, failed: 0 });
+    if (m === "GET") return json({ agents: [{ id: "agt_p1", data_used: { metered: false } }] });
+    return json({ id: "agt_p1", status_label: "active", storage_mode: "clear_on_close" });
+  });
+  await c.createProfile({ name: "n", statusLabel: "active", storageMode: "clear_on_close" });
+  await c.updateProfile("agt_p1", { statusLabel: null, storageMode: "keep" });
+  assert.deepEqual((await c.listProfiles({ statusLabel: "banned", q: "shop tag:eu", includeDataUsed: true }))[0].data_used, { metered: false });
+  assert.deepEqual(await c.setProfileStatus(["agt_p1"], "banned"), [{ id: "agt_p1", ok: true }]);
+  assert.deepEqual(await c.bulkUpdateProfiles(["agt_p1"], { tags: ["eu"] }), [{ id: "agt_p1", ok: true }]);
+  assert.equal((await c.bulkOpenProfiles(["agt_p1"], { maxBrowsers: 1, idempotencyKey: "k1" })).opened, 1);
+  await c.bulkOpenProfiles(["agt_p1"], { maxBrowsers: 1 });
+  assert.equal((await c.bulkCreateProfiles({ count: 2, fromProfileId: "agt_p1", proxyIds: ["a", "b"], namePattern: "shop-{n}", idempotencyKey: "k2" })).complete, true);
+  assert.deepEqual(seen.filter((s) => s.body).map((s) => s.body), [
+    { name: "n", status_label: "active", storage_mode: "clear_on_close" },
+    { status_label: null, storage_mode: "keep" },
+    { ids: ["agt_p1"], action: "set_status", status_label: "banned" },
+    { ids: ["agt_p1"], action: "update", settings: { tags: ["eu"] } },
+    { ids: ["agt_p1"], action: "open", max_browsers: 1 },
+    { ids: ["agt_p1"], action: "open", max_browsers: 1 },
+    { count: 2, from_profile_id: "agt_p1", proxy_ids: ["a", "b"], name_pattern: "shop-{n}" },
+  ]);
+  assert.deepEqual(seen[2].query, { status_label: "banned", q: "shop tag:eu", include: "data_used" });
+  assert.equal(seen[5].headers["Idempotency-Key"], "k1");
+  assert.ok(seen[6].headers["Idempotency-Key"].length > 10, "a random key when none is passed");
+  assert.equal(seen[7].headers["Idempotency-Key"], "k2");
+});
+
+test("export, import, cookie formats, workspace settings and proxy rotation", async () => {
+  const doc = { format: "browsa.profile", version: 1, name: "shop", cookies: null };
+  const { c, seen } = recorder((m, p) => {
+    if (p.endsWith("/export")) return json(doc);
+    if (p.endsWith("/import")) return json({ id: "agt_p2", import: { dropped_extensions: [], cookies: null } }, 201);
+    if (p.endsWith("/cookies")) return json({ imported: 1, skipped: [], adjusted: [], repaired: [], format: "header" });
+    if (p.endsWith("/rotate")) return json({ id: "px1", rotated: true, status: 200, elapsed_ms: 4, check: null });
+    if (p === "/v1/workspace/settings") return json({ require_proxy: m === "PUT" });
+    return json({ id: "px1", has_rotate_url: m === "POST" });
+  });
+  assert.deepEqual(await c.exportProfile("agt_p1"), doc);
+  await c.exportProfile("agt_p1", { cookies: false });
+  assert.equal((await c.importProfile(doc, { name: "copy", proxy: null, idempotencyKey: "k" })).import.cookies, null);
+  assert.equal((await c.importProfileCookies("agt_p1", "a=b", { format: "header", domain: "e.com", persistSession: true })).format, "header");
+  await c.importProfileCookies("agt_p1", { cookies: [], origins: [] });
+  assert.deepEqual(await c.workspaceSettings(), { require_proxy: false });
+  assert.deepEqual(await c.setWorkspaceSettings({ require_proxy: true }), { require_proxy: true });
+  assert.equal((await c.createProxy({ host: "h", port: 1, rotate_url: "https://r.test/x" })).has_rotate_url, true);
+  await c.updateProxy("px1", { rotate_url: "" });
+  assert.equal((await c.rotateProxy("px1")).rotated, true);
+  assert.deepEqual(seen.map((s) => [s.method, s.path, s.query, s.body]), [
+    ["GET", "/v1/profiles/agt_p1/export", {}, null],
+    ["GET", "/v1/profiles/agt_p1/export", { cookies: "skip" }, null],
+    ["POST", "/v1/profiles/import", {}, { document: doc, name: "copy", proxy: null }],
+    ["POST", "/v1/profiles/agt_p1/cookies", {}, { format: "header", text: "a=b", domain: "e.com", persist_session: true }],
+    ["POST", "/v1/profiles/agt_p1/cookies", {}, { cookies: [], origins: [] }],
+    ["GET", "/v1/workspace/settings", {}, null],
+    ["PUT", "/v1/workspace/settings", {}, { require_proxy: true }],
+    ["POST", "/v1/proxies", {}, { host: "h", port: 1, rotate_url: "https://r.test/x" }],
+    ["PATCH", "/v1/proxies/px1", {}, { rotate_url: "" }],
+    ["POST", "/v1/proxies/px1/rotate", {}, null],
+  ]);
+  assert.equal(seen[2].headers["Idempotency-Key"], "k");
 });
 
 test("the older names still work", async () => {

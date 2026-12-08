@@ -141,6 +141,41 @@ def test_errors_map_to_classes(http):
         c.list_profiles()
 
 
+def test_trash_restore_network_log_and_hold(http):
+    handlers, calls = http
+    trashed = {"id": "agt_t1", "state": "trashed", "trashed_at": "t0", "purge_after": "t30"}
+    handlers["DELETE /v1/profiles/agt_t1"] = (200, trashed)
+    handlers["GET /v1/profiles"] = (200, {"agents": [trashed]})
+    handlers["POST /v1/profiles/agt_t1/restore"] = (200, {"restored": True, "renewal_usd": "0.000", "storage_usd": "0.000", "profile": {"id": "agt_t1", "state": "closed"}})
+    handlers["GET /v1/agents/agt_t1/network"] = (200, {"entries": [{"method": "GET", "url": "https://e.com/?token=***"}], "next_cursor": "g.1", "has_more": False})
+    handlers["POST /v1/agents/agt_t1/act"] = (409, {"error": "A person is controlling this browser", "code": "HELD_BY_HUMAN", "retry_after_s": 12, "control": "human"})
+    c = client()
+    assert c.delete_profile("agt_t1")["purge_after"] == "t30"
+    c.delete_profile("agt_t1", permanent=True)
+    assert c.list_trashed_profiles(limit=5) == [trashed]
+    assert c.restore_profile("agt_t1")["profile"]["state"] == "closed"
+    assert c.network_log("agt_t1", since="g.0", limit=2)["next_cursor"] == "g.1"
+    assert [(x["key"], x["query"]) for x in calls] == [
+        ("DELETE /v1/profiles/agt_t1", {}),
+        ("DELETE /v1/profiles/agt_t1", {"permanent": "true"}),
+        ("GET /v1/profiles", {"state": "trashed", "limit": "5"}),
+        ("POST /v1/profiles/agt_t1/restore", {}),
+        ("GET /v1/agents/agt_t1/network", {"since": "g.0", "limit": "2"}),
+    ]
+    with pytest.raises(errors.HeldByHumanError) as e:
+        c.act("agt_t1", "click", id=1)
+    assert e.value.retry_after_s == 12 and e.value.status == 409 and isinstance(e.value, errors.APIError)
+
+    async def go():
+        a = browsa.AsyncClient("agt_live_test", base_url="https://api.test")
+        assert await a.list_trashed_profiles() == [trashed]
+        assert (await a.restore_profile("agt_t1"))["restored"] is True
+        assert (await a.network_log("agt_t1"))["next_cursor"] == "g.1"
+        assert (await a.delete_profile("agt_t1"))["state"] == "trashed"
+
+    asyncio.run(go())
+
+
 def test_async_client_mirrors_every_method(http):
     handlers, calls = http
     handlers["POST /v1/profiles"] = (201, {"id": "agt_p1"})
@@ -172,6 +207,86 @@ def test_async_client_mirrors_every_method(http):
         "DELETE /v1/profiles/agt_p1/sessions", "DELETE /v1/profiles/agt_p1",
     ]
     assert calls[4]["body"] == {"initial_url": "https://e.com"}
+
+
+def test_status_label_storage_mode_search_and_bulk(http):
+    handlers, calls = http
+    handlers["POST /v1/profiles"] = (201, {"id": "agt_p1", "status_label": "active", "storage_mode": "clear_on_close"})
+    handlers["PATCH /v1/profiles/agt_p1"] = (200, {"id": "agt_p1", "status_label": None})
+    handlers["GET /v1/profiles"] = (200, {"agents": [{"id": "agt_p1", "data_used": {"metered": False}}]})
+    handlers["POST /v1/profiles/bulk"] = (200, {"results": [{"id": "agt_p1", "ok": True}], "opened": 1, "already_open": 0, "failed": 0})
+    handlers["POST /v1/profiles/bulk-create"] = (201, {"requested": 2, "created": 2, "complete": True, "results": []})
+    c = client()
+    c.create_profile(name="n", status_label="active", storage_mode="clear_on_close")
+    c.update_profile("agt_p1", status_label=None, storage_mode="keep")
+    assert c.list_profiles(status_label="banned", q="shop tag:eu", include_data_used=True)[0]["data_used"] == {"metered": False}
+    assert c.set_profile_status(["agt_p1"], "banned") == [{"id": "agt_p1", "ok": True}]
+    assert c.bulk_update_profiles(["agt_p1"], {"tags": ["eu"]}) == [{"id": "agt_p1", "ok": True}]
+    assert c.bulk_open_profiles(["agt_p1"], max_browsers=1, idempotency_key="k1")["opened"] == 1
+    assert c.bulk_open_profiles(["agt_p1"], max_browsers=1)["failed"] == 0
+    assert c.bulk_create_profiles(2, from_profile_id="agt_p1", proxy_ids=["a", "b"], name_pattern="shop-{n}", idempotency_key="k2")["complete"] is True
+    assert [x["body"] for x in calls if x["body"]] == [
+        {"name": "n", "status_label": "active", "storage_mode": "clear_on_close"},
+        {"status_label": None, "storage_mode": "keep"},
+        {"ids": ["agt_p1"], "action": "set_status", "status_label": "banned"},
+        {"ids": ["agt_p1"], "action": "update", "settings": {"tags": ["eu"]}},
+        {"ids": ["agt_p1"], "action": "open", "max_browsers": 1},
+        {"ids": ["agt_p1"], "action": "open", "max_browsers": 1},
+        {"count": 2, "from_profile_id": "agt_p1", "proxy_ids": ["a", "b"], "name_pattern": "shop-{n}"},
+    ]
+    assert calls[2]["query"] == {"status_label": "banned", "q": "shop tag:eu", "include": "data_used"}
+    assert calls[5]["headers"]["idempotency-key"] == "k1"
+    assert len(calls[6]["headers"]["idempotency-key"]) == 36  # a random key when none is passed
+    assert calls[7]["headers"]["idempotency-key"] == "k2"
+
+
+def test_export_import_cookie_formats_settings_and_rotate(http):
+    handlers, calls = http
+    doc = {"format": "browsa.profile", "version": 1, "name": "shop", "cookies": None}
+    handlers["GET /v1/profiles/agt_p1/export"] = (200, doc)
+    handlers["POST /v1/profiles/import"] = (201, {"id": "agt_p2", "import": {"dropped_extensions": [], "cookies": None}})
+    handlers["POST /v1/profiles/agt_p1/cookies"] = (200, {"imported": 1, "skipped": [], "adjusted": [], "repaired": [], "format": "header"})
+    handlers["GET /v1/workspace/settings"] = (200, {"require_proxy": False})
+    handlers["PUT /v1/workspace/settings"] = (200, {"require_proxy": True})
+    handlers["POST /v1/proxies"] = (201, {"id": "px1", "has_rotate_url": True})
+    handlers["PATCH /v1/proxies/px1"] = (200, {"id": "px1", "has_rotate_url": False})
+    handlers["POST /v1/proxies/px1/rotate"] = (200, {"id": "px1", "rotated": True, "status": 200, "elapsed_ms": 4, "check": None})
+    c = client()
+    assert c.export_profile("agt_p1") == doc
+    c.export_profile("agt_p1", cookies=False)
+    assert c.import_profile(doc, name="copy", proxy=None, idempotency_key="k")["import"]["cookies"] is None
+    assert c.import_profile_cookies("agt_p1", "a=b", format="header", domain="e.com", persist_session=True)["format"] == "header"
+    c.import_profile_cookies("agt_p1", {"cookies": [], "origins": []})
+    assert c.workspace_settings() == {"require_proxy": False}
+    assert c.set_workspace_settings(require_proxy=True) == {"require_proxy": True}
+    assert c.create_proxy(host="h", port=1, rotate_url="https://r.test/x")["has_rotate_url"] is True
+    c.update_proxy("px1", rotate_url="")
+    assert c.rotate_proxy("px1")["rotated"] is True
+    assert [(x["key"], x["query"], x["body"]) for x in calls] == [
+        ("GET /v1/profiles/agt_p1/export", {}, None),
+        ("GET /v1/profiles/agt_p1/export", {"cookies": "skip"}, None),
+        ("POST /v1/profiles/import", {}, {"document": doc, "name": "copy", "proxy": None}),
+        ("POST /v1/profiles/agt_p1/cookies", {}, {"format": "header", "text": "a=b", "domain": "e.com", "persist_session": True}),
+        ("POST /v1/profiles/agt_p1/cookies", {}, {"cookies": [], "origins": []}),
+        ("GET /v1/workspace/settings", {}, None),
+        ("PUT /v1/workspace/settings", {}, {"require_proxy": True}),
+        ("POST /v1/proxies", {}, {"host": "h", "port": 1, "rotate_url": "https://r.test/x"}),
+        ("PATCH /v1/proxies/px1", {}, {"rotate_url": ""}),
+        ("POST /v1/proxies/px1/rotate", {}, None),
+    ]
+    assert calls[2]["headers"]["idempotency-key"] == "k"
+
+    async def go():
+        a = browsa.AsyncClient("agt_live_test", base_url="https://api.test")
+        assert (await a.export_profile("agt_p1"))["name"] == "shop"
+        assert (await a.import_profile(doc))["id"] == "agt_p2"
+        assert (await a.rotate_proxy("px1"))["status"] == 200
+        assert (await a.set_workspace_settings(require_proxy=True))["require_proxy"] is True
+        assert (await a.workspace_settings()) == {"require_proxy": False}
+        await a.create_proxy(host="h")
+        await a.update_proxy("px1", name="n")
+
+    asyncio.run(go())
 
 
 def test_older_names_still_work(http):
