@@ -245,6 +245,33 @@ export const legacyTools = [
     },
   },
   {
+    name: "computer",
+    description:
+      "One pixel-coordinate action in a running Phantom browser, for models that work from screenshots: screenshot, mouse_move, left_click, " +
+      "right_click, double_click, drag, scroll, key, type, wait. Free. x and y are CSS pixels of the browser's viewport (the answer's width and " +
+      "height). The screenshot image is scaled down by screenshot.scale: divide a point read off the image by that scale before sending it. " +
+      "A point outside the viewport is an error. A person holding the browser in the live view, or an open JavaScript dialog, refuses the call.",
+    inputSchema: {
+      type: "object",
+      required: ["browser_id", "action"],
+      properties: {
+        browser_id: { type: "string", description: "The id of a running browser (agt_...)." },
+        action: { type: "string", enum: ["screenshot", "mouse_move", "left_click", "right_click", "double_click", "drag", "scroll", "key", "type", "wait"] },
+        x: { type: "number", description: "Viewport CSS pixels: mouse_move, the clicks, the start of a drag, the position of a scroll." },
+        y: { type: "number" },
+        to_x: { type: "number", description: "drag: where it ends." },
+        to_y: { type: "number" },
+        delta_x: { type: "number", description: "scroll: wheel delta in pixels; at least one of delta_x and delta_y is not 0." },
+        delta_y: { type: "number" },
+        key: { type: "string", description: "key: a key or chord, e.g. Enter, ctrl+a, \"Tab Tab Enter\"." },
+        text: { type: "string", description: "type: the text." },
+        ms: { type: "integer", description: "wait: milliseconds, at most 30000." },
+        screenshot_after: { type: "boolean", description: "Also return a screenshot." },
+        tab: { type: "string", description: "Tab id." },
+      },
+    },
+  },
+  {
     name: "list_browsers",
     description: "List this workspace's browsers (burners and saved profiles) with their status.",
     inputSchema: { type: "object", properties: {} },
@@ -928,6 +955,15 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           egress: args.proxy?.network ? `Browsa ${args.proxy.network} proxy network` : args.proxy ? "your proxy" : "Browsa's data-center IP",
           note: "Call stop_browser with this browser_id when you are done.",
         });
+      }
+      case "computer": {
+        if (typeof args.browser_id !== "string" || !args.browser_id) return fail("browser_id is required");
+        if (typeof args.action !== "string" || !args.action) return fail("action is required");
+        const { browser_id, ...body } = args;
+        const r = await apiPost(`/v1/agents/${encodeURIComponent(browser_id)}/computer`, body);
+        const { data, mime, ...shot } = r?.screenshot ?? {};
+        const text = ok({ ...r, ...(r?.screenshot ? { screenshot: shot } : {}) }).content[0];
+        return { content: [...(typeof data === "string" ? [{ type: "image" as const, data, mimeType: mime || "image/png" }] : []), text] };
       }
       case "stop_browser":
         await client.destroyAgent(args.browser_id);

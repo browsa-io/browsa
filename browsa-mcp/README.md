@@ -212,6 +212,7 @@ Everything else from 0.5 is in groups you turn on with `BROWSA_MCP_TOOLS` (comma
 | `schedules` | `create_schedule`, `list_schedules` |
 | `webhooks` | `list_webhooks`, `create_webhook`, `delete_webhook` |
 | `cdp` | `start_browser`, `stop_browser` (a CDP address, to drive the browser from your own code) |
+| `computer` | `computer` (one pixel-coordinate action in a running Phantom browser, for models that work from screenshots: screenshot, mouse_move, left_click, right_click, double_click, drag, scroll, key, type, wait; free; x and y are viewport pixels, divide a point read off the screenshot by the answer's `screenshot.scale`) |
 | `captcha_page` | `detect_captcha`, `solve_captcha_on_page`, `captcha_allowance`: captcha solving for a browser of your own, [below](#captchas-in-your-own-browser) |
 | `captcha` | `solve_captcha_task` (Browsa's captcha API, for pages outside a Browsa browser; the answer says what the solve cost), `list_captcha_types` (every type with its parameters, price and measured pass rate), `report_captcha_result` (tell Browsa whether the site took a solution; an incorrect report refunds that solve once, within limits: within 15 minutes of the solve, and a capped share of the workspace's solves of the last 24 hours. The answer's `refunded` says whether it did) |
 | `profiles` | `list_profiles`, `create_profile`, `open_profile`, `close_profile`, `update_profile`, `delete_profile`, `profile_runs`, `clone_profile`, `bulk_profiles`, `profile_cookies`, `import_profile_cookies`, `list_extensions`, `add_extension`, `delete_extension`, `list_trashed_profiles`, `restore_profile`, `network_log`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`: [saved profiles](#saved-profiles) |
@@ -275,14 +276,15 @@ The tool definitions a client loads before the first message, per setting. Token
 | default | (unset) | 10 | 1,936 |
 | the captcha tools for your own browser | `captcha_page,-core` | 3 | 603 |
 | the captcha API tools | `captcha,-core` | 3 | 765 |
-| `tasks` | `tasks,-core` | 5 | 1,611 |
+| `tasks` | `tasks,-core` | 5 | 1,670 |
 | `robots` | `robots,-core` | 3 | 549 |
 | `schedules` | `schedules,-core` | 2 | 539 |
 | `webhooks` | `webhooks,-core` | 3 | 281 |
-| `cdp` | `cdp,-core` | 2 | 795 |
-| `profiles` | `profiles,-core` | 24 | 5,696 |
+| `cdp` | `cdp,-core` | 2 | 895 |
+| `computer` | `computer,-core` | 1 | 435 |
+| `profiles` | `profiles,-core` | 24 | 5,909 |
 | `admin` | `admin,-core` | 6 | 640 |
-| everything | `all` | 61 | 13,410 |
+| everything | `all` | 62 | 14,217 |
 
 A group adds its row to the default's 1,936. Prompts are fetched only when picked and add nothing. The annotations are about 200 of the default's tokens (0.8.0 listed the same nine tools in 1,244).
 
@@ -291,7 +293,7 @@ A group adds its row to the default's 1,936. Prompts are fetched only when picke
 | Hint | Tools |
 |---|---|
 | Read-only (`readOnlyHint: true`): changes nothing, spends nothing | `observe`, `read`, `screenshot`, `secrets`, `get_job`, `list_job_files`, `list_robots`, `get_robot_run`, `list_schedules`, `list_webhooks`, `list_captcha_types`, `detect_captcha`, `captcha_allowance`, `credits`, `list_browsers`, `list_identities`, `list_profiles`, `profile_runs`, `list_trashed_profiles`, `network_log`, `proxy_network`, `list_llm_keys`, `list_models` |
-| Can change something for good (`destructiveHint: true`) | `act`, `flow`, `run_task`, `run_robot` (the page decides what a click does), `close`, `stop_browser`, `close_profile`, `delete_profile`, `bulk_profiles`, `cancel_job`, `delete_webhook` |
+| Can change something for good (`destructiveHint: true`) | `act`, `computer`, `flow`, `run_task`, `run_robot` (the page decides what a click does), `close`, `stop_browser`, `close_profile`, `delete_profile`, `bulk_profiles`, `cancel_job`, `delete_webhook` |
 | Writes, not destructive | `open`, `handoff`, `respond_to_job`, `create_schedule`, `create_webhook`, `start_browser`, `create_profile`, `open_profile`, `update_profile`, `clone_profile`, `restore_profile`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`, `solve_captcha_task`, `solve_captcha_on_page`, `report_captcha_result` |
 
 `detect_captcha` and `captcha_allowance` also say `openWorldHint: false`: they run inside the server process and make no request.

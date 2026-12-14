@@ -11,9 +11,11 @@ this stays pure-stdlib until then.
 from __future__ import annotations
 
 import asyncio
+import base64
 import http.client
 import json
 import os
+import random
 import socket
 import time
 import urllib.error
@@ -170,6 +172,72 @@ class _Transport:
         except (http.client.HTTPException, OSError) as e:
             # Connection reset or closed mid-response.
             raise errors.BrowsaError(f"network error: {e}") from e
+
+
+_STOP_REASON_TEXT = {
+    "stopped": "it was stopped",
+    "ttl_reached": "it reached the end of its time",
+    "out_of_credits": "the workspace ran out of credits",
+    "budget_reached": "it reached its spending limit",
+    "idle": "it sat idle for too long",
+    "max_runtime": "it reached the longest run time allowed",
+}
+
+
+def _cdp_retryable(e: Exception) -> bool:
+    """Network errors, 502/503/504 and 409 AGENT_NOT_RUNNING (still starting)."""
+    if not isinstance(e, errors.BrowsaError):
+        return False
+    return e.status is None or e.status in (502, 503, 504) or (e.status == 409 and e.code == "AGENT_NOT_RUNNING")
+
+
+def _cdp_delay(i: int) -> float:
+    """0.5 s doubling to 8 s, minus up to a quarter of jitter (never above the cap)."""
+    return min(8.0, 0.5 * 2 ** i) * (1 - 0.25 * random.random())
+
+
+def _not_running(agent_id: str, agent: dict) -> errors.BrowsaError:
+    why = _STOP_REASON_TEXT.get(agent.get("stop_reason") or "", f"its status is {agent.get('status')}")
+    return errors.APIError(
+        f"Phantom browser {agent_id} is no longer running ({why}), so it was not reconnected",
+        code="AGENT_NOT_RUNNING", status=409,
+        body={"status": agent.get("status"), "stop_reason": agent.get("stop_reason")},
+    )
+
+
+def _reconnect_limit(agent_id: str, n: int, max_reconnects: int) -> errors.BrowsaError:
+    return errors.BrowsaError(
+        f"The connection to Phantom browser {agent_id} was cut {n + 1} times; gave up after "
+        f"{max_reconnects} reconnects. The browser is still running.",
+        code="RECONNECT_LIMIT",
+    )
+
+
+def _close_browser(browser: Any) -> None:
+    """Disconnect from the Phantom browser (it keeps running) and stop our Playwright driver."""
+    try:
+        browser.close()
+    except Exception:
+        pass
+    pw = getattr(browser, "_browsa_pw", None)
+    if pw is not None:
+        try:
+            pw.stop()
+        except Exception:
+            pass
+
+
+async def _aclose_browser(browser: Any) -> None:
+    try:
+        await browser.close()
+    except Exception:
+        pass
+    pw = getattr(browser, "_browsa_pw", None)
+    if pw is not None:
+        try:
+            await pw.stop()
+        except Exception:
+            pass
 
 
 _UNSET: Any = object()
@@ -1522,6 +1590,10 @@ class Client:
                     ProfileError PROFILE_IN_USE (409, nothing charged); retry
                     when that run ends.
             **opts: country, wait_ms, screenshot, etc. — see API docs.
+
+        With ``formats=["pdf"]`` the answer keeps the API's base64 ``pdf``
+        and adds ``pdf_bytes``: the decoded file as ``bytes`` (at most 20 MB;
+        over that the API answers 413 and refunds the credit).
         """
         body = {"url": url}
         _put_waits(body, wait_until, wait_for, wait_for_response)
@@ -1529,7 +1601,10 @@ class Client:
         body.update(opts)
         path = "/v1/quick/scrape" + ("?async=true" if async_ else "")
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
-        return self._t.request("POST", path, body=body, timeout=120.0, extra_headers=headers)
+        r = self._t.request("POST", path, body=body, timeout=120.0, extra_headers=headers)
+        if isinstance(r, dict) and isinstance(r.get("pdf"), str):
+            r["pdf_bytes"] = base64.b64decode(r["pdf"])
+        return r
 
     def extract(self, url: str, *, schema: Any = None, prompt: Optional[str] = None,
                 async_: bool = False, idempotency_key: Optional[str] = None,
@@ -1603,6 +1678,7 @@ class Client:
                      persona: Optional[str] = None, os_type: Optional[str] = None,
                      ja3_profile: Optional[str] = None,
                      screen_resolution: Optional[str] = None,
+                     cores: Optional[int] = None, device_memory: Optional[int] = None,
                      webrtc_mode: Optional[str] = None,
                      geolocation_mode: Optional[str] = None,
                      geolocation_data: Optional[str] = None,
@@ -1674,6 +1750,7 @@ class Client:
             "ttl": ttl, "country": country, "persona": persona,
             "os_type": os_type, "ja3_profile": ja3_profile,
             "screen_resolution": screen_resolution,
+            "cores": cores, "device_memory": device_memory,
             "webrtc_mode": webrtc_mode,
             "geolocation_mode": geolocation_mode,
             "geolocation_data": geolocation_data,
@@ -1960,6 +2037,9 @@ class Client:
         framework choices: 'playwright_py', 'playwright_ts', 'puppeteer_js',
         'curl'. Returns {framework, cdp_http, cdp_url, snippet}.
 
+        To connect from code (and survive a cut connection) use
+        ``connect_playwright`` or ``with_reconnect`` instead.
+
         Competitor-audit 2026-06-09 P0: browser-use cloud forces devs to
         hand-write the connect boilerplate every time. We surface it as
         one SDK call.
@@ -2035,6 +2115,119 @@ class Client:
             "snippet": snippets[framework],
         }
 
+    def cdp_url(self, agent_id: str, *, attempts: int = 5, sleep: Any = time.sleep) -> str:
+        """A fresh CDP address (``cdp_http``) for a running browser:
+        GET /v1/agents/:id/cdp. Retries network errors, 502/503/504 and
+        409 AGENT_NOT_RUNNING (the browser may still be starting): 5 tries,
+        waits 0.5 s doubling to 8 s with some jitter, about 30 s at most.
+        401, 402, 404 and other 4xx are raised at once as the usual typed
+        error. Connect with the ``X-API-Key`` header, or use
+        ``connect_playwright``. ``sleep`` is a hook for tests."""
+        started = time.monotonic()
+        i = 0
+        while True:
+            try:
+                r = self._t.request("GET", f"/v1/agents/{_q(agent_id)}/cdp")
+            except errors.BrowsaError as e:
+                if not _cdp_retryable(e) or i + 1 >= attempts or time.monotonic() - started > 30:
+                    raise
+                sleep(_cdp_delay(i))
+                i += 1
+                continue
+            if not isinstance(r, dict) or not r.get("cdp_http"):
+                raise errors.BrowsaError(
+                    f"Phantom browser {agent_id} answered without a connect address", code="NO_CDP_ADDRESS", status=200)
+            return r["cdp_http"]
+
+    def connect_playwright(self, agent_id: str, *, attempts: int = 5, timeout_ms: Optional[int] = None) -> Any:
+        """Attach Playwright (``chromium.connect_over_cdp``) to a running
+        browser and return the connected sync ``Browser``. Needs
+        ``playwright`` installed. Closing it leaves the Phantom browser
+        running; ``browser.close()`` also stops the Playwright driver this
+        call started."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            raise ImportError("playwright is not installed. Install it with: pip install playwright") from None
+        url = self.cdp_url(agent_id, attempts=attempts)
+        pw = sync_playwright().start()
+        try:
+            kw: dict = {"headers": {"X-API-Key": self._t.api_key}}
+            if timeout_ms:
+                kw["timeout"] = timeout_ms
+            browser = pw.chromium.connect_over_cdp(url, **kw)
+        except Exception:
+            pw.stop()
+            raise
+        browser._browsa_pw = pw
+        close = browser.close
+
+        def close_and_stop(*args: Any, **kw: Any) -> Any:  # the driver stops with the browser
+            try:
+                return close(*args, **kw)
+            finally:
+                try:
+                    pw.stop()
+                except Exception:
+                    pass
+
+        browser.close = close_and_stop
+        return browser
+
+    def with_reconnect(self, agent_id: str, fn: Any, *, max_reconnects: int = 3, attempts: int = 5,
+                       sleep: Any = time.sleep, connector: Any = None) -> Any:
+        """Run ``fn(browser)`` with a Playwright browser and, when the
+        connection is cut while the Phantom browser is still running (a
+        service restart closes it with code 1001, or a network blip), fetch a
+        fresh address, connect again and call ``fn`` again, up to
+        ``max_reconnects`` times. Returns what ``fn`` returns.
+
+        ``fn`` starts again from its beginning on every reconnect. The
+        browser itself was never closed, so its pages are still open: take
+        the existing page (``browser.contexts[0].pages[0]``) instead of
+        assuming a fresh one.
+
+        It does not reconnect when the browser was stopped, expired or ran
+        out of credits: it raises an APIError (``code`` AGENT_NOT_RUNNING,
+        ``body["stop_reason"]``) that says why. Errors raised by ``fn`` while
+        the connection is fine are passed on unchanged. ``connector(cdp_http,
+        headers)`` replaces the Playwright connect step (for tests); it must
+        return an object with ``is_connected()`` and ``close()``."""
+        n = 0
+        while True:
+            k = 0
+            while True:  # after a drop the host may be unreachable for a few seconds (a restart): retry the connect itself
+                try:
+                    if connector is not None:
+                        browser = connector(self.cdp_url(agent_id, attempts=attempts, sleep=sleep), {"X-API-Key": self._t.api_key})
+                    else:
+                        browser = self.connect_playwright(agent_id, attempts=attempts)
+                    break
+                except Exception as e:
+                    k += 1
+                    if n == 0 or k >= attempts or (isinstance(e, errors.BrowsaError) and e.status and e.status < 500):
+                        raise
+                    sleep(min(8.0, 0.5 * 2 ** (k - 1)))
+            try:
+                result = fn(browser)
+            except Exception:
+                if browser.is_connected():
+                    _close_browser(browser)
+                    raise
+            else:
+                _close_browser(browser)
+                return result
+            _close_browser(browser)
+            try:
+                agent = self.get_agent(agent_id)
+            except errors.NotFoundError:  # a stopped browser can be gone by now: that is a stop too
+                agent = {"status": "closed", "stop_reason": "stopped"}
+            if agent.get("status") and agent.get("status") != "running":
+                raise _not_running(agent_id, agent)
+            if n >= max_reconnects:
+                raise _reconnect_limit(agent_id, n, max_reconnects)
+            n += 1
+
     # ── API keys ──────────────────────────────────────────────────────────
 
     def mint_key(self, *, name: str) -> dict:
@@ -2074,6 +2267,7 @@ class Client:
                        country: Optional[str] = None, os_type: Optional[str] = None,
                        ja3_profile: Optional[str] = None,
                        screen_resolution: Optional[str] = None,
+                       cores: Optional[int] = None, device_memory: Optional[int] = None,
                        webrtc_mode: Optional[str] = None,
                        geolocation_mode: Optional[str] = None,
                        geolocation_data: Optional[str] = None,
@@ -2123,6 +2317,7 @@ class Client:
         for k, v in {
             "name": name, "notes": notes, "country": country, "os_type": os_type,
             "ja3_profile": ja3_profile, "screen_resolution": screen_resolution,
+            "cores": cores, "device_memory": device_memory,
             "webrtc_mode": webrtc_mode, "geolocation_mode": geolocation_mode,
             "geolocation_data": geolocation_data, "media_devices_mode": media_devices_mode,
             "port_scan_protection": port_scan_protection, "proxy": proxy,
@@ -2460,6 +2655,42 @@ class Client:
         ``since`` is the ``next_cursor`` of the answer before; ``limit`` is 1
         to 200 (default 100). Free."""
         return self._t.request("GET", f"/v1/agents/{agent_id}/network", query={"since": since, "limit": limit})
+
+    def network_log_har(self, agent_id: str, *, limit: Optional[int] = None) -> dict:
+        """GET /v1/agents/:id/network?format=har: the same log as a parsed
+        HAR 1.2 document (``{"log": {"entries": [...]}}``): start time,
+        duration, method, masked address, query string and status per entry;
+        header lists and cookies are empty. ``limit`` defaults to the whole
+        log (500). Free. Save it with ``json.dump(har, f)``."""
+        r = self._t.request("GET", f"/v1/agents/{agent_id}/network", query={"format": "har", "limit": limit})
+        return json.loads(r) if isinstance(r, (bytes, bytearray, str)) else r
+
+    def computer(self, agent_id: str, action: str, *, tab: Optional[str] = None, **options: Any) -> dict:
+        """POST /v1/agents/:id/computer: one pixel-coordinate action for
+        computer-use models. Free, like act().
+
+        action: ``screenshot``, ``mouse_move``, ``left_click``,
+        ``right_click``, ``double_click``, ``drag``, ``scroll``, ``key``,
+        ``type`` or ``wait``. Options: ``x``, ``y`` (viewport CSS pixels;
+        mouse_move, the clicks, a drag's start, a scroll's position),
+        ``to_x``, ``to_y`` (drag end), ``delta_x``, ``delta_y`` (scroll),
+        ``key`` (``"ctrl+a"``), ``text``, ``ms`` (wait, at most 30000),
+        ``screenshot_after``::
+
+            shot = c.computer(agent_id, "screenshot")
+            x, y = to_viewport_point(320, 180, shot["screenshot"]["scale"])
+            c.computer(agent_id, "left_click", x=x, y=y)
+
+        Returns ``{"ok", "width", "height", "screenshot"?}``: width and
+        height are the viewport in CSS pixels; ``screenshot`` (a
+        ComputerScreenshot) is there for ``screenshot`` or when
+        ``screenshot_after`` is true. A point outside the viewport is a 400;
+        HELD_BY_HUMAN, DIALOG_OPEN and BROWSER_BUSY are 409s as for act()."""
+        body: dict = {"action": action}
+        for k, v in options.items():
+            if v is not None: body[k] = v
+        if tab is not None: body["tab"] = tab
+        return self._t.request("POST", f"/v1/agents/{agent_id}/computer", body=body, timeout=90.0)
 
     def open_profile(self, profile_id: str, *, start_url: Optional[str] = None,
                      country: Optional[str] = None, ttl: Optional[str] = None,
@@ -2859,6 +3090,91 @@ class AsyncClient:
     async def connect(self, agent_id: str, **kw: Any) -> dict:
         return await asyncio.to_thread(self._sync.connect, agent_id, **kw)
 
+    async def cdp_url(self, agent_id: str, **kw: Any) -> str:
+        """See ``Client.cdp_url``."""
+        return await asyncio.to_thread(self._sync.cdp_url, agent_id, **kw)
+
+    async def connect_playwright(self, agent_id: str, *, attempts: int = 5, timeout_ms: Optional[int] = None) -> Any:
+        """Attach async Playwright to a running browser; see ``Client.connect_playwright``.
+        ``await browser.close()`` also stops the driver this call started."""
+        try:
+            from playwright.async_api import async_playwright
+        except ImportError:
+            raise ImportError("playwright is not installed. Install it with: pip install playwright") from None
+        url = await self.cdp_url(agent_id, attempts=attempts)
+        pw = await async_playwright().start()
+        try:
+            kw: dict = {"headers": {"X-API-Key": self._sync._t.api_key}}
+            if timeout_ms:
+                kw["timeout"] = timeout_ms
+            browser = await pw.chromium.connect_over_cdp(url, **kw)
+        except Exception:
+            await pw.stop()
+            raise
+        browser._browsa_pw = pw
+        close = browser.close
+
+        async def close_and_stop(*args: Any, **kw: Any) -> Any:  # the driver stops with the browser
+            try:
+                return await close(*args, **kw)
+            finally:
+                try:
+                    await pw.stop()
+                except Exception:
+                    pass
+
+        browser.close = close_and_stop
+        return browser
+
+    async def with_reconnect(self, agent_id: str, fn: Any, *, max_reconnects: int = 3, attempts: int = 5,
+                             sleep: Any = None, connector: Any = None) -> Any:
+        """Async ``Client.with_reconnect``: ``fn`` is a coroutine function taking the
+        async Playwright browser; ``connector`` (a coroutine function) replaces the
+        connect step. ``fn`` restarts from its beginning on every reconnect; open pages
+        are still there, so pick up the existing page."""
+        n = 0
+        while True:
+            k = 0
+            while True:  # after a drop the host may be unreachable for a few seconds (a restart): retry the connect itself
+                try:
+                    if connector is not None:
+                        kw = {} if sleep is None else {"sleep": sleep}
+                        browser = await connector(await self.cdp_url(agent_id, attempts=attempts, **kw), {"X-API-Key": self._sync._t.api_key})
+                    else:
+                        browser = await self.connect_playwright(agent_id, attempts=attempts)
+                    break
+                except Exception as e:
+                    k += 1
+                    if n == 0 or k >= attempts or (isinstance(e, errors.BrowsaError) and e.status and e.status < 500):
+                        raise
+                    await asyncio.sleep(0 if sleep is not None else min(8.0, 0.5 * 2 ** (k - 1)))
+            dropped: asyncio.Future = asyncio.get_running_loop().create_future()
+            browser.on("disconnected", lambda *_: dropped.done() or dropped.set_result(True))
+            task = asyncio.ensure_future(fn(browser))
+            await asyncio.wait({task, dropped}, return_when=asyncio.FIRST_COMPLETED)
+            if task.done():
+                try:
+                    result = task.result()
+                except Exception:
+                    if browser.is_connected():
+                        await _aclose_browser(browser)
+                        raise
+                else:
+                    await _aclose_browser(browser)
+                    return result
+            else:
+                task.cancel()
+            await _aclose_browser(browser)
+            try:
+                agent = await self.get_agent(agent_id)
+            except errors.NotFoundError:
+                agent = {"status": "closed", "stop_reason": "stopped"}
+            if agent.get("status") and agent.get("status") != "running":
+                raise _not_running(agent_id, agent)
+            if n >= max_reconnects:
+                raise _reconnect_limit(agent_id, n, max_reconnects)
+            n += 1
+
     async def auto(self, task: str, **kw: Any) -> dict:
         return await asyncio.to_thread(self._sync.auto, task, **kw)
 
@@ -2950,6 +3266,12 @@ class AsyncClient:
 
     async def network_log(self, agent_id: str, **kw: Any) -> dict:
         return await asyncio.to_thread(self._sync.network_log, agent_id, **kw)
+
+    async def network_log_har(self, agent_id: str, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.network_log_har, agent_id, **kw)
+
+    async def computer(self, agent_id: str, action: str, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.computer, agent_id, action, **kw)
 
     async def profile_cookies(self, profile_id: str, **kw: Any) -> dict:
         return await asyncio.to_thread(self._sync.profile_cookies, profile_id, **kw)

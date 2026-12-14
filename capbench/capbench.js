@@ -65,41 +65,23 @@ add("recaptcha_v2_invisible", "reCAPTCHA v2 invisible", "https://www.google.com/
 add("recaptcha_v3_score", "reCAPTCHA v3 score", "https://recaptcha-demo.appspot.com/recaptcha-v3-request-scores.php", true,
   async p => { const t = await waitFor(async () => { const t = await text(p); return /"score":/.test(t) ? t : ""; }, 20000); if (!t) return { result: "fail", note: "no score returned" };
     const s = +(t.match(/"score":\s*([0-9.]+)/) || [])[1]; return { result: s >= 0.7 ? "pass" : "fail", score: s, note: "score " + s }; });
-add("recaptcha_enterprise_v2", "reCAPTCHA Enterprise v2", "https://2captcha.com/demo/recaptcha-v2-enterprise", true,
-  p => widgetFlow(p, { widget: RC_ANCHOR, dx: 28, puzzle: RC_BFRAME, submit: p => clickText(p, "^\\\\s*Check\\\\s*$"), ok: /passed successfully/i, bad: /not passed|failed|incorrect|error/i }));
 const HC = /hcaptcha\.com\/captcha\/v1\/[^/]+\/static\/hcaptcha\.html.*frame=checkbox|hcaptcha\.com\/captcha.*#frame=checkbox/, HCP = /hcaptcha\.com\/captcha.*frame=challenge/;
 add("hcaptcha_official", "hCaptcha (vendor demo)", "https://accounts.hcaptcha.com/demo", true,
   async p => { if (/blocked|Attention Required/i.test(await p.title().catch(() => ""))) return { result: "blocked", note: "demo page refused the address" };
     return widgetFlow(p, { widget: /hcaptcha\.com\/captcha/, dx: 30, puzzle: HCP, submit: p => clickSel(p, 'input[type=submit], button[type=submit]'), ok: /"success":\s*true|Verification Success|passed/i, bad: /"success":\s*false/i }); });
-add("hcaptcha_enterprise", "hCaptcha Enterprise (demo widget)", "https://nopecha.com/demo/hcaptcha", false,
-  p => widgetFlow(p, { widget: /hcaptcha\.com\/captcha/, dx: 30, puzzle: HCP, wait: 15000 }));
 const CF = /challenges\.cloudflare\.com/;
-add("turnstile_form", "Turnstile (third-party form)", "https://2captcha.com/demo/cloudflare-turnstile", true,
-  p => widgetFlow(p, { widget: CF, dx: 30, wait: 20000, submit: p => clickText(p, "^\\\\s*Check\\\\s*$"), ok: /passed successfully/i, bad: /not passed|failed|incorrect/i }));
 add("turnstile_noninteractive", "Turnstile non-interactive", "https://peet.ws/turnstile-test/non-interactive.html", false,
   p => widgetFlow(p, { widget: CF, click: false, wait: 20000 }));
 add("turnstile_invisible", "Turnstile invisible", "https://peet.ws/turnstile-test/invisible.html", false,
   async p => { const tk = await waitFor(async () => (await token(p)) || (/token|success/i.test(await text(p)) && (await text(p)).length > 40 ? "text" : ""), 20000); return tk ? { result: "token" } : { result: "fail", note: "no token" }; });
-add("cloudflare_challenge", "Cloudflare full-page challenge", "https://nopecha.com/demo/cloudflare", true,
-  async (p, ctx) => { // no DOM reads while the challenge is up: title comes from the browser target list
-    const title = async () => { try { const s = await ctx.browser.newBrowserCDPSession(); const r = await s.send("Target.getTargets"); await s.detach().catch(() => { }); const t = r.targetInfos.find(t => t.type === "page" && /nopecha\.com/.test(t.url)); return t ? t.title : ""; } catch { return "?"; } };
-    const passed = async () => { const t = await title(); return t && t !== "?" && !/just a moment|attention required/i.test(t) ? t : ""; };
-    let ok = await waitFor(passed, 9000, 1500); let clicks = 0;
-    while (!ok && clicks < 2) { if (await clickFrame(p, CF, 30)) clicks++; else await sleep(3000); ok = await waitFor(passed, 12000, 1500); if (!clicks && !ok) break; }
-    return ok ? { result: "pass", note: clicks ? clicks + " click" : "no click" } : { result: "fail", note: clicks ? "click not accepted" : "no checkbox offered" }; });
 add("datadome_site", "DataDome (protected site)", "https://www.g2.com/", true,
   async p => { await sleep(14000); const frames = p.frames().map(f => f.url()).join(" "); const t = await p.title().catch(() => "");
     if (/captcha-delivery\.com/.test(frames)) return { result: "challenge", note: "captcha or block page" }; return /G2/i.test(t) && !/denied|blocked/i.test(t) ? { result: "pass" } : { result: "fail", note: "title " + t.slice(0, 40) }; }, { defaultExitOnly: true });
-add("aws_waf", "AWS WAF captcha", "https://nopecha.com/demo/awscaptcha", false,
-  async p => { await sleep(6000); const b = await frameBox(p, /amazon|awswaf/); const t = await text(p); if (!b) return { result: "error", note: "widget frame not found" };
-    const inner = p.frames().find(f => /amazon|awswaf/.test(f.url())); const ft = inner ? await inner.evaluate(() => document.body ? document.body.innerText : "").catch(() => "") : "";
-    if (/403 ERROR|Request blocked/i.test(ft)) return { result: "blocked", note: "demo content refused the address (403)" };
-    return /solve|puzzle|choose|begin|confirm|captcha/i.test(ft + t) ? { result: "challenge", note: "puzzle shown" } : { result: "fail", note: "unknown state" }; });
 add("friendly_captcha", "Friendly Captcha (proof of work)", "https://friendlycaptcha.com/demo/", false,
   async p => { await sleep(3000); if (await clickSel(p, 'input[placeholder*="full name" i]')) { await p.keyboard.type("Alex Morgan", { delay: 90 }); }
     await sleep(2000); const w = p.frames().find(f => /frcapi\.com\/api\/v2\/captcha\/widget/.test(f.url())); if (w) { try { const el = await w.frameElement(); await el.scrollIntoViewIfNeeded(); const b = await el.boundingBox(); if (b) await mouseClick(p, b.x + 30, b.y + b.height / 2); } catch { } }
     const tk = await waitFor(() => token(p), 30000); return tk ? { result: "token" } : { result: "fail", note: "no solution" }; });
-add("image_text", "Image text captcha", "https://2captcha.com/demo/normal", true,
+add("image_text", "Image text captcha", "https://captcha.com/demos/features/captcha-demo.aspx", true,
   async p => { await sleep(3000); const has = await p.evaluate(() => !!document.querySelector('img[src*="captcha"], img[alt*="captcha" i]')).catch(() => false); return has ? { result: "challenge", note: "distorted text needs reading" } : { result: "error", note: "image not found" }; });
 
 // ---- runner --------------------------------------------------------------------------------------------------

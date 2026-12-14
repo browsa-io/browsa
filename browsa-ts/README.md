@@ -284,6 +284,79 @@ When a run creates a login (a signup), it is saved as a secret: `job.savedSecret
 
 More: `list`, `get`, `update`, `delete(name, { force: true })`, `importEnv`, `usage`, `keypair` (to seal values with your own HPKE library; plain values over TLS are accepted). Changing secrets needs a key with the `secrets:write` scope.
 
+## Connect from code and survive a cut connection
+
+New in 0.17.0 (not published yet; 0.15.0 has `connect()` only).
+
+`createAgent` takes `cores` (4, 6, 8, 12, 16, 20, 24 or 32) and `deviceMemory` (GB: 4, 8, 16 or 32); `createProfile` takes `cores` and `device_memory`. They set the CPU and memory a page reads. Other values are a 400; not for macOS or the Firefox family.
+
+`client.connectPlaywright(id)` attaches Playwright to a running Phantom browser and `client.connectPuppeteer(id)` does the same for Puppeteer (install the one you use; neither is a dependency of this package). `client.cdpUrl(id)` fetches a fresh connect address; it retries network errors, 502/503/504 and 409 `AGENT_NOT_RUNNING` (a browser that is still starting) up to 5 times, and raises 401, 402, 404 and other 4xx at once.
+
+A service restart closes the socket with code 1001, and networks blip. The browser keeps running, so `withReconnect` fetches a fresh address, connects again and calls your function again, up to `maxReconnects` times (default 3):
+
+```ts
+const title = await client.withReconnect(agent.id, async (browser) => {
+  // Runs again from the top after a reconnect. The pages are still open in the
+  // browser, so pick up the existing page instead of assuming a fresh one.
+  const context = browser.contexts()[0];
+  const page = context.pages()[0] ?? (await context.newPage());
+  if (page.url() === "about:blank") await page.goto("https://example.com");
+  return page.title();
+}, { maxReconnects: 3 }); // framework: "puppeteer" for Puppeteer
+```
+
+It does not reconnect a browser that was stopped, expired or ran out of credits: you get a `BrowsaError` with `code` `AGENT_NOT_RUNNING` and `body.stop_reason` (`stopped`, `ttl_reached`, `out_of_credits`, `budget_reached`, `idle` or `max_runtime`), so you see why. Errors your own function throws while the connection is fine pass through unchanged. `connect()` still returns a paste-ready snippet.
+
+Measured on 2026-12-12 against production (`sdks/examples/reconnect-live`): attach about 1 s, recovery after a cut connection about 2.5 s.
+
+## Computer actions, PDF and HAR
+
+New in 0.17.0 (not published yet).
+
+```ts
+import { Client, toViewportPoint } from "browsa";
+const c = new Client();
+
+// Scrape as a PDF: `pdf` is the API's base64, `pdf_bytes` the decoded file (at most 20 MB).
+const page = await c.scrape("https://example.com", { formats: ["pdf"] });
+await fs.writeFile("page.pdf", page.pdf_bytes!);
+
+// Pixel-coordinate actions for computer-use models (free, like act).
+const shot = await c.computer(browserId, "screenshot");   // { ok, width, height, screenshot: { data, scale, ... } }
+// Models answer in screenshot pixels; the viewport is shot.width x shot.height CSS pixels.
+const p = toViewportPoint({ x: 320, y: 180 }, shot.screenshot!.scale);
+await c.computer(browserId, "left_click", { ...p, screenshot_after: true });
+await c.computer(browserId, "type", { text: "hello" });
+await c.computer(browserId, "key", { key: "ctrl+a" });
+
+// The network log as a HAR 1.2 document (parsed). Records after observe() or act().
+const har = await c.networkLogHar(browserId);
+await fs.writeFile("net.har", JSON.stringify(har));
+```
+
+Actions: `screenshot`, `mouse_move`, `left_click`, `right_click`, `double_click`, `drag` (`to_x`, `to_y`), `scroll` (`delta_x`, `delta_y`), `key`, `type`, `wait` (`ms`). A point outside the viewport is a 400; `HELD_BY_HUMAN`, `DIALOG_OPEN` and `BROWSER_BUSY` are 409s as for `act()`. The HAR has no header values, bodies or cookies; the Firefox family has no network log.
+
+## Vercel AI SDK
+
+`browsa/ai` hands Phantom browser tools to `generateText` / `streamText`. It needs `ai` and `zod` installed; the core package does not.
+
+```ts
+import { generateText, stepCountIs } from "ai";
+import { openai } from "@ai-sdk/openai";
+import { Client } from "browsa";
+import { browsaTools } from "browsa/ai";
+
+const { text } = await generateText({
+  model: openai("gpt-4o"),
+  tools: browsaTools(new Client()),
+  stopWhen: stepCountIs(10),
+  prompt: "Open https://news.ycombinator.com and tell me the top story. Stop the browser when done.",
+});
+console.log(text);
+```
+
+Tools: `scrape`, `extract`, `createBrowser`, `observe`, `act`, `computer`, `stopBrowser`. `computer` is for models that work from screenshots: one pixel-coordinate action per call (see [Computer actions, PDF and HAR](#computer-actions-pdf-and-har)); the result's `screenshot.scale` tells you how far the image is scaled down. `browsaTools(client, { browser: { country: "de" } })` sets options for `createBrowser`.
+
 ## Webhooks
 
 ```ts

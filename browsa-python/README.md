@@ -263,6 +263,61 @@ When a run creates a login (a signup), it is saved as a secret: `job.saved_secre
 
 More: `list`, `get`, `update`, `delete(force=True)`, `import_env`, `usage`, `keypair` (to seal values with your own HPKE library; plain values over TLS are accepted). Changing secrets needs a key with the `secrets:write` scope.
 
+## Connect from code and survive a cut connection
+
+New in 0.17.0 (not published yet; 0.15.0 has `connect()` only).
+
+`create_agent` and `create_profile` take `cores` (4, 6, 8, 12, 16, 20, 24 or 32) and `device_memory` (GB: 4, 8, 16 or 32), the CPU and memory a page reads. Other values are a 400; not for macOS or the Firefox family.
+
+`client.connect_playwright(id)` attaches Playwright to a running Phantom browser (install `playwright` yourself; it is not a dependency of this package). `client.cdp_url(id)` fetches a fresh connect address; it retries network errors, 502/503/504 and 409 `AGENT_NOT_RUNNING` (a browser that is still starting) up to 5 times, and raises 401, 402, 404 and other 4xx at once. `AsyncClient` has the same three methods, awaitable.
+
+A service restart closes the socket with code 1001, and networks blip. The browser keeps running, so `with_reconnect` fetches a fresh address, connects again and calls your function again, up to `max_reconnects` times (default 3):
+
+```python
+def work(browser):
+    # Runs again from the top after a reconnect. The pages are still open in the
+    # browser, so pick up the existing page instead of assuming a fresh one.
+    context = browser.contexts[0]
+    page = context.pages[0] if context.pages else context.new_page()
+    if page.url == "about:blank":
+        page.goto("https://example.com")
+    return page.title()
+
+title = client.with_reconnect(agent["id"], work, max_reconnects=3)
+```
+
+It does not reconnect a browser that was stopped, expired or ran out of credits: you get an `APIError` with `code` `AGENT_NOT_RUNNING` and `body["stop_reason"]` (`stopped`, `ttl_reached`, `out_of_credits`, `budget_reached`, `idle` or `max_runtime`), so you see why. Errors your own function raises while the connection is fine pass through unchanged. `connect()` still returns a paste-ready snippet.
+
+Measured on 2026-12-12 against production (`sdks/examples/reconnect-live`): attach about 1 s, recovery after a cut connection about 2.5 s.
+
+## Computer actions, PDF and HAR
+
+New in 0.17.0 (not published yet).
+
+```python
+import json
+from browsa import Client, to_viewport_point
+c = Client()
+
+# Scrape as a PDF: "pdf" is the API's base64, "pdf_bytes" the decoded file (at most 20 MB).
+page = c.scrape("https://example.com", formats=["pdf"])
+open("page.pdf", "wb").write(page["pdf_bytes"])
+
+# Pixel-coordinate actions for computer-use models (free, like act).
+shot = c.computer(browser_id, "screenshot")   # {"ok", "width", "height", "screenshot": {"data", "scale", ...}}
+# Models answer in screenshot pixels; the viewport is shot["width"] x shot["height"] CSS pixels.
+x, y = to_viewport_point(320, 180, shot["screenshot"]["scale"])
+c.computer(browser_id, "left_click", x=x, y=y, screenshot_after=True)
+c.computer(browser_id, "type", text="hello")
+c.computer(browser_id, "key", key="ctrl+a")
+
+# The network log as a HAR 1.2 document (parsed). Records after observe() or act().
+har = c.network_log_har(browser_id)
+json.dump(har, open("net.har", "w"))
+```
+
+Actions: `screenshot`, `mouse_move`, `left_click`, `right_click`, `double_click`, `drag` (`to_x`, `to_y`), `scroll` (`delta_x`, `delta_y`), `key`, `type`, `wait` (`ms`). A point outside the viewport is a 400; `HELD_BY_HUMAN`, `DIALOG_OPEN` and `BROWSER_BUSY` are 409s as for `act()`. The HAR has no header values, bodies or cookies; the Firefox family has no network log. `AsyncClient` has `computer` and `network_log_har` too.
+
 ## Async
 
 ```python

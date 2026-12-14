@@ -854,6 +854,40 @@ const randomKey = (): string => globalThis.crypto?.randomUUID?.() ?? `sdk-${Date
  *  wss://browsa.io/api/v1/cdp/... keeps working. */
 const DEFAULT_CDP_BASE_URL = "https://cdp.browsa.io";
 const DEFAULT_TIMEOUT = 30_000;
+/** Why a Phantom browser stopped, in plain words (`stop_reason` of GET /v1/agents/{id}). */
+const STOP_REASON_TEXT: Record<string, string> = {
+  stopped: "it was stopped",
+  ttl_reached: "it reached the end of its time",
+  out_of_credits: "the workspace ran out of credits",
+  budget_reached: "it reached its spending limit",
+  idle: "it sat idle for too long",
+  max_runtime: "it reached the longest run time allowed",
+};
+
+/** Options of `cdpUrl`, `connectPlaywright`, `connectPuppeteer` and `withReconnect`. */
+export interface CdpUrlOptions {
+  /** Tries before giving up (default 5; waits 0.5 s, 1 s, 2 s ... up to 8 s between them, about 30 s in all). */
+  attempts?: number;
+  /** Replaces the wait between tries (for tests). */
+  sleep?: (ms: number) => Promise<void>;
+}
+export interface WithReconnectOptions extends CdpUrlOptions {
+  /** Reconnects allowed after the first connection (default 3). */
+  maxReconnects?: number;
+  /** "playwright" (default) or "puppeteer". */
+  framework?: "playwright" | "puppeteer";
+  /** Replaces the Playwright or Puppeteer connect step. Gets the CDP address and the auth headers; returns an object with `on("disconnected", cb)` and `isConnected()`. */
+  connector?: (cdpHttp: string, headers: Record<string, string>) => Promise<any>;
+}
+
+// Playwright and Puppeteer are optional: loaded when first used, with a clear error if missing.
+async function loadOptional(names: string[], install: string): Promise<any> {
+  for (const n of names) {
+    try { return await import(/* @vite-ignore */ n); } catch { /* try the next name */ }
+  }
+  throw new Error(`${names[0]} is not installed. Install it with: ${install}`);
+}
+
 const DEFAULT_POLL_MS = 2000;
 import { VERSION } from "./version";
 export { VERSION };
@@ -1263,6 +1297,61 @@ export interface NetworkLog {
   capacity: number;
 }
 
+/** A HAR 1.2 document from networkLogHar(): one entry per log entry; header values, bodies and cookies are not recorded. */
+export interface HarLog {
+  log: { version: string; creator: { name: string; version: string }; entries: Array<Record<string, any>>; [k: string]: any };
+}
+
+/** The actions of computer(). Coordinates are viewport CSS pixels (see toViewportPoint). */
+export type ComputerActionName =
+  | "screenshot" | "mouse_move" | "left_click" | "right_click" | "double_click"
+  | "drag" | "scroll" | "key" | "type" | "wait";
+
+/** Options of computer(). Keys are the API's own (snake_case). */
+export interface ComputerOptions {
+  /** mouse_move, the clicks, the start of a drag, the position of a scroll. */
+  x?: number;
+  y?: number;
+  /** drag: where it ends. */
+  to_x?: number;
+  to_y?: number;
+  /** scroll: wheel delta in pixels; at least one is not 0. */
+  delta_x?: number;
+  delta_y?: number;
+  /** key: a key or chord, "Enter", "ctrl+a", "Tab Tab Enter". */
+  key?: string;
+  /** type: the text. */
+  text?: string;
+  /** wait: milliseconds, at most 30000. */
+  ms?: number;
+  /** Also return a screenshot. */
+  screenshot_after?: boolean;
+  tab?: string;
+}
+
+/** The screenshot object of computer(). `data` is base64; divide a point read off the image by `scale`. */
+export interface ComputerScreenshot {
+  mime: string;
+  data: string;
+  width: number;
+  height: number;
+  scale: number;
+}
+
+/** What computer() returns. `width` and `height` are the viewport in CSS pixels. */
+export interface ComputerResult {
+  ok: boolean;
+  width: number;
+  height: number;
+  screenshot?: ComputerScreenshot;
+}
+
+/** A point read off a screenshot (pixels of the image) to viewport CSS pixels: divide by the screenshot's `scale`. */
+export function toViewportPoint(point: { x: number; y: number }, scale: number): { x: number; y: number } {
+  if (!(scale > 0)) throw new RangeError("scale must be a positive number");
+  return { x: Math.round(point.x / scale), y: Math.round(point.y / scale) };
+}
+
 /** What uses a saved profile (getProfile()): the robots and schedules that run on it, and the job running now. */
 export interface ProfileUsedBy {
   robots: Array<{ id: string; name: string }>;
@@ -1535,6 +1624,10 @@ export interface CreateProfileOptions {
   country?: string; idleTimeout?: string;
   osType?: string; ja3Profile?: string;
   screenResolution?: string; webrtcMode?: string;
+  /** CPU cores a page reads: 4, 6, 8, 12, 16, 20, 24 or 32. Not for macOS or the Firefox family. */
+  cores?: number;
+  /** Memory in GB a page reads, under the API name: 4, 8, 16 or 32. */
+  device_memory?: number;
   geolocationMode?: string; geolocationData?: string;
   mediaDevicesMode?: string; portScanProtection?: string;
   proxy?: Proxy; proxyId?: string;
@@ -3450,15 +3543,22 @@ export class Client {
   // fire-and-poll (returns a Job envelope); without, the server blocks
   // until done.
 
-  async scrape(url: string, opts: QuickWaitOptions & QuickProfileOptions & { async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady }> {
+  /**
+   * POST /v1/quick/scrape. With `formats: ["pdf"]` the answer keeps the API's
+   * base64 `pdf` and adds `pdf_bytes` (the decoded file, a Buffer; write it
+   * with fs.writeFile). Over 20 MB the API answers 413 and refunds the credit.
+   */
+  async scrape(url: string, opts: QuickWaitOptions & QuickProfileOptions & { async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady; pdf?: string; pdf_bytes?: Uint8Array }> {
     const { async: isAsync, idempotencyKey, profileId, ...rest } = opts;
     if (profileId != null) (rest as any).agent_id = profileId;
     const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
-    return this.request("POST", "/v1/quick/scrape" + (isAsync ? "?async=true" : ""), {
+    const r = await this.request<Record<string, any>>("POST", "/v1/quick/scrape" + (isAsync ? "?async=true" : ""), {
       body: { url, ...rest },
       timeoutMs: 120_000,
       extraHeaders: headers,
     });
+    if (r && typeof r.pdf === "string") r.pdf_bytes = Buffer.from(r.pdf, "base64");
+    return r as any;
   }
 
   async extract(url: string, opts: QuickWaitOptions & QuickProfileOptions & { schema?: unknown; prompt?: string; async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady }> {
@@ -3541,6 +3641,10 @@ export class Client {
     ttl?: string; country?: string; persona?: string; idleTimeout?: string;
     osType?: string; ja3Profile?: string;
     screenResolution?: string; webrtcMode?: string;
+    /** CPU cores a page reads: 4, 6, 8, 12, 16, 20, 24 or 32. Not for macOS or the Firefox family. */
+    cores?: number;
+    /** Memory in GB a page reads: 4, 8, 16 or 32. Not for macOS or the Firefox family. */
+    deviceMemory?: number;
     geolocationMode?: string; geolocationData?: string;
     mediaDevicesMode?: string; portScanProtection?: string;
     proxy?: Proxy; proxyId?: string;
@@ -3556,7 +3660,7 @@ export class Client {
     const map: Record<string, string> = {
       ttl: "ttl", country: "country", persona: "persona",
       osType: "os_type", ja3Profile: "ja3_profile",
-      screenResolution: "screen_resolution",
+      screenResolution: "screen_resolution", cores: "cores", deviceMemory: "device_memory",
       webrtcMode: "webrtc_mode",
       geolocationMode: "geolocation_mode",
       geolocationData: "geolocation_data",
@@ -3792,6 +3896,9 @@ export class Client {
    * every time. One SDK call here instead.
    *
    * @param framework one of "playwright_py", "playwright_ts", "puppeteer_js", "curl"
+   *
+   * To connect from code (and survive a cut connection) use `connectPlaywright`,
+   * `connectPuppeteer` or `withReconnect` instead.
    */
   async connect(agentId: string, opts: { framework?: "playwright_py" | "playwright_ts" | "puppeteer_js" | "curl" } = {}):
     Promise<{ framework: string; cdp_http: string; cdp_url: string; snippet: string }>
@@ -3856,6 +3963,113 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
       throw new Error(`unknown framework "${framework}" — choose from ${Object.keys(snippets).join(", ")}`);
     }
     return { framework, cdp_http: cdpHttp, cdp_url: cdpUrl, snippet: snippets[framework] };
+  }
+
+  /**
+   * A fresh CDP address (`cdp_http`) for a running browser: GET /v1/agents/{id}/cdp.
+   * Retries network errors, 502/503/504 and 409 AGENT_NOT_RUNNING (the browser may
+   * still be starting): 5 tries, waits 0.5 s doubling to 8 s with some jitter, about
+   * 30 s at most. 401, 402, 404 and other 4xx are raised at once as the usual typed error.
+   * Connect with the `X-API-Key` header, or use `connectPlaywright` / `connectPuppeteer`.
+   */
+  async cdpUrl(agentId: string, opts: CdpUrlOptions = {}): Promise<string> {
+    const attempts = opts.attempts ?? 5;
+    const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    const started = Date.now();
+    for (let i = 0; ; i++) {
+      try {
+        const r = await this.request<{ cdp_http?: string }>("GET", `/v1/agents/${encodeURIComponent(agentId)}/cdp`);
+        if (!r || !r.cdp_http) throw new BrowsaError(`Phantom browser ${agentId} answered without a connect address`, { code: "NO_CDP_ADDRESS", status: 200 });
+        return r.cdp_http;
+      } catch (e: any) {
+        const retryable = e instanceof BrowsaError && (e.status == null || [502, 503, 504].includes(e.status) || (e.status === 409 && e.code === "AGENT_NOT_RUNNING"));
+        if (!retryable || i + 1 >= attempts || Date.now() - started > 30_000) throw e;
+        await sleep(Math.min(8000, 500 * 2 ** i) * (1 - 0.25 * Math.random()));
+      }
+    }
+  }
+
+  /** Attach Playwright (`chromium.connectOverCDP`) to a running browser. Needs `playwright` installed. Returns the connected browser; the Phantom browser keeps running when you close it. */
+  async connectPlaywright(agentId: string, opts: CdpUrlOptions & { timeoutMs?: number } = {}): Promise<any> {
+    const pw = await loadOptional(["playwright", "playwright-core"], "npm install playwright");
+    const url = await this.cdpUrl(agentId, opts);
+    return pw.chromium.connectOverCDP(url, { headers: { "X-API-Key": this.apiKey }, ...(opts.timeoutMs ? { timeout: opts.timeoutMs } : {}) });
+  }
+
+  /** Attach Puppeteer (`puppeteer.connect`) to a running browser. Needs `puppeteer` or `puppeteer-core` installed. */
+  async connectPuppeteer(agentId: string, opts: CdpUrlOptions = {}): Promise<any> {
+    const mod = await loadOptional(["puppeteer", "puppeteer-core"], "npm install puppeteer");
+    const pp = mod.default ?? mod;
+    return this.puppeteerConnect(pp, await this.cdpUrl(agentId, opts));
+  }
+
+  // Puppeteer does not send the headers when it looks up the socket address, so look it up here.
+  private async puppeteerConnect(pp: any, cdpHttp: string): Promise<any> {
+    const headers = { "X-API-Key": this.apiKey };
+    const r = await this.fetchImpl(`${cdpHttp.replace(/\/+$/, "")}/json/version`, { headers });
+    const ws = ((await r.json()) as { webSocketDebuggerUrl?: string }).webSocketDebuggerUrl;
+    if (!r.ok || !ws) throw new BrowsaError(`Phantom browser did not give a socket address (HTTP ${r.status})`, { status: r.status });
+    return pp.connect({ browserWSEndpoint: ws, headers });
+  }
+
+  /**
+   * Run `fn(browser)` and, when the connection is cut while the Phantom browser is
+   * still running (a service restart closes it with code 1001, or a network blip),
+   * fetch a fresh address, connect again and call `fn` again, up to `maxReconnects`
+   * times (default 3). Returns what `fn` returns.
+   *
+   * `fn` starts again from its beginning on every reconnect. The browser itself was
+   * never closed, so its pages are still open: take the existing page
+   * (`browser.contexts()[0].pages()[0]`) instead of assuming a fresh one.
+   *
+   * It does not reconnect when the browser was stopped, expired or ran out of
+   * credits: the error says why (`code` AGENT_NOT_RUNNING, `body.stop_reason`).
+   * Errors thrown by `fn` while the connection is fine are passed on unchanged.
+   */
+  async withReconnect<T>(agentId: string, fn: (browser: any) => Promise<T>, opts: WithReconnectOptions = {}): Promise<T> {
+    const max = opts.maxReconnects ?? 3;
+    const headers = { "X-API-Key": this.apiKey };
+    const connect = opts.connector ?? (async (url: string) => {
+      if (opts.framework === "puppeteer") {
+        const mod = await loadOptional(["puppeteer", "puppeteer-core"], "npm install puppeteer");
+        return this.puppeteerConnect(mod.default ?? mod, url);
+      }
+      const pw = await loadOptional(["playwright", "playwright-core"], "npm install playwright");
+      return pw.chromium.connectOverCDP(url, { headers });
+    });
+    for (let n = 0; ; n++) {
+      // After a drop the host may be unreachable for a few seconds (a restart): retry the connect itself.
+      let browser: any;
+      for (let k = 0; ; k++) {
+        try { browser = await connect(await this.cdpUrl(agentId, opts), headers); break; }
+        catch (e: any) {
+          if (n === 0 || k + 1 >= (opts.attempts ?? 5) || (e instanceof BrowsaError && e.status && e.status < 500)) throw e;
+          await (opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(Math.min(8000, 500 * 2 ** k));
+        }
+      }
+      const dropped = new Promise<"dropped">((res) => browser.on("disconnected", () => res("dropped")));
+      const run = fn(browser).then((v) => ({ ok: true as const, v }), (e) => ({ ok: false as const, e }));
+      const first = await Promise.race([run, dropped]);
+      if (first !== "dropped") {
+        const connected = browser.isConnected ? browser.isConnected() : browser.connected;
+        if (first.ok || connected) {
+          try { await (browser.disconnect ? browser.disconnect() : browser.close()); } catch { /* already closed */ }
+          if (first.ok) return first.v;
+          throw first.e;
+        }
+      }
+      // a stopped browser can be gone by now (404): that is a stop too
+      const agent = await this.getAgent(agentId).catch((e) => { if (e instanceof NotFoundError) return { status: "closed", stop_reason: "stopped" } as Record<string, any>; throw e; });
+      if (agent.status && agent.status !== "running") {
+        const why = STOP_REASON_TEXT[agent.stop_reason as string] ?? `its status is ${agent.status}`;
+        throw new BrowsaError(`Phantom browser ${agentId} is no longer running (${why}), so it was not reconnected`, {
+          code: "AGENT_NOT_RUNNING", status: 409, body: { status: agent.status, stop_reason: agent.stop_reason ?? null },
+        });
+      }
+      if (n >= max) {
+        throw new BrowsaError(`The connection to Phantom browser ${agentId} was cut ${n + 1} times; gave up after ${max} reconnects. The browser is still running.`, { code: "RECONNECT_LIMIT" });
+      }
+    }
   }
 
   // ── API keys ──────────────────────────────────────────────────────────
@@ -4182,6 +4396,34 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
    */
   async networkLog(agentId: string, opts: { since?: string; limit?: number } = {}): Promise<NetworkLog> {
     return this.request("GET", `/v1/agents/${encodeURIComponent(agentId)}/network`, { query: { since: opts.since, limit: opts.limit } });
+  }
+
+  /**
+   * GET /v1/agents/{id}/network?format=har: the same log as a parsed HAR 1.2
+   * document (start time, duration, method, masked address, query string,
+   * status; header lists and cookies are empty). `limit` defaults to the
+   * whole log (500). Free. Save it with `JSON.stringify(har)`.
+   */
+  async networkLogHar(agentId: string, opts: { limit?: number } = {}): Promise<HarLog> {
+    const r = await this.request<HarLog | string>("GET", `/v1/agents/${encodeURIComponent(agentId)}/network`, { query: { format: "har", limit: opts.limit } });
+    return typeof r === "string" ? JSON.parse(r) : r;
+  }
+
+  /**
+   * POST /v1/agents/{id}/computer: one pixel-coordinate action for
+   * computer-use models: screenshot, mouse_move, left_click, right_click,
+   * double_click, drag, scroll, key, type, wait. `x`/`y` are viewport CSS
+   * pixels; the screenshot is scaled by `screenshot.scale`, so convert a point
+   * read off the image with toViewportPoint(). Free.
+   *
+   *   const s = await c.computer(id, "screenshot");
+   *   const p = toViewportPoint({ x: 400, y: 200 }, s.screenshot!.scale);
+   *   await c.computer(id, "left_click", p);
+   */
+  async computer(agentId: string, action: ComputerActionName, options: ComputerOptions = {}): Promise<ComputerResult> {
+    return this.request("POST", `/v1/agents/${encodeURIComponent(agentId)}/computer`, {
+      body: { action, ...options }, timeoutMs: 90_000,
+    });
   }
 
   /**

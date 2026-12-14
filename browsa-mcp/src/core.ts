@@ -243,7 +243,7 @@ export function explain(e: unknown, tool: string, browserId?: string): string {
     case e.status === 401 || code === "INVALID_API_KEY" || code === "MISSING_API_KEY":
       return next(`BROWSA_API_KEY was refused; create a key at ${KEYS_URL} and restart the server`);
     case e.status === 402 || /CREDIT/.test(code):
-      return next("not enough credits; top up at https://app.browsa.io/dashboard/billing");
+      return next("not enough credits; add credits at https://app.browsa.io/dashboard/credits");
     case e.status === 429:
       return next("too many requests; wait a little and retry");
     case code === "PROFILE_IN_USE":

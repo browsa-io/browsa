@@ -7,7 +7,7 @@ The raw dict is always available on `.raw` for fields we haven't typed.
 from __future__ import annotations
 from dataclasses import dataclass, field
 from dataclasses import field as dataclass_field
-from typing import Any, Optional, TypedDict, Union
+from typing import Any, Literal, Optional, Tuple, TypedDict, Union
 
 
 class JobStatus:
@@ -666,6 +666,38 @@ class NetworkLog(TypedDict):
     cursor_reset: bool
     recording: bool
     capacity: int
+
+
+ComputerAction = Literal["screenshot", "mouse_move", "left_click", "right_click", "double_click",
+                         "drag", "scroll", "key", "type", "wait"]
+
+
+class ComputerScreenshot(TypedDict):
+    """The screenshot of ``computer()``: ``data`` is base64; divide a point
+    read off the image by ``scale`` to get viewport CSS pixels."""
+    mime: str
+    data: str
+    width: int
+    height: int
+    scale: float
+
+
+class ComputerResult(TypedDict, total=False):
+    """What ``computer()`` returns. ``width`` and ``height``: the viewport in
+    CSS pixels, the space of x and y. ``screenshot`` for the action
+    ``screenshot`` or with ``screenshot_after``."""
+    ok: bool
+    width: int
+    height: int
+    screenshot: ComputerScreenshot
+
+
+def to_viewport_point(x: float, y: float, scale: float) -> Tuple[int, int]:
+    """A point read off a screenshot (image pixels) to viewport CSS pixels:
+    divide by the screenshot's ``scale``. Models answer in screenshot pixels."""
+    if not scale > 0:
+        raise ValueError("scale must be a positive number")
+    return round(x / scale), round(y / scale)
 
 
 class BrowserUsageFields(TypedDict, total=False):

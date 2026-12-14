@@ -83,7 +83,7 @@ describe("fetch_page", () => {
 
   test("400, 402, blocked and unreachable each say what to do", async () => {
     assert.match((await mcp.call("fetch_page", { url: "https://bad.example/" })).text, /nothing was charged/);
-    assert.match((await mcp.call("fetch_page", { url: "https://nocredit.example/" })).text, /not enough credits/);
+    assert.match((await mcp.call("fetch_page", { url: "https://nocredit.example/" })).text, /not enough credits; add credits at https:\/\/app\.browsa\.io\/dashboard\/credits/);
     const blocked = await mcp.call("fetch_page", { url: "https://blocked.example/" });
     assert.match(blocked.text, /^blocked: .*\nnext: the site blocked this fetch; call open/);
     const un = await mcp.call("fetch_page", { url: "https://unreach.example/" });

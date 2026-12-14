@@ -60,6 +60,8 @@ export const ANNOTATIONS: Record<string, ToolAnnotations> = {
   // cdp
   start_browser: write("Start a browser for CDP"),
   stop_browser: destructive("Stop a browser", { idempotentHint: true }),
+  // computer
+  computer: destructive("Pixel-coordinate action in a browser"),
   // captcha
   solve_captcha_task: write("Solve a captcha task"),
   list_captcha_types: read("List captcha types"),
