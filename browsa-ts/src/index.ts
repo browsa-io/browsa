@@ -756,6 +756,13 @@ export interface CreateTaskOptions {
    */
   recordRecipe?: boolean;
   /**
+   * Opt in to a captcha hand-off. When the solver gives up on a captcha still
+   * on the page, the task pauses (status "input_required") and the
+   * `task.needs_user` webhook carries a `live_url`. Solve it there and the
+   * task continues. It waits up to 10 minutes. Off by default.
+   */
+  captchaHandoff?: boolean;
+  /**
    * Workspace secrets (client.secrets) the task may type, by name or id, at
    * most 20. Refer to them in the task text as `secrets.NAME`,
    * `secrets.NAME.username`, `secrets.NAME.password` or `secrets.NAME.totp`
@@ -790,6 +797,8 @@ export interface WaitOptions {
   pollMs?: number;
   /** Called after every poll — great for progress bars. */
   onProgress?: (job: Job) => void;
+  /** Also return when the job is input_required (paused for you), as it is. runTask sets it with captchaHandoff. */
+  returnOnInputRequired?: boolean;
 }
 
 /** One agent step from GET /v1/jobs/:id/events (snake_case, as the API sends it). */
@@ -939,6 +948,7 @@ function buildTaskBody(opts: CreateTaskOptions): Record<string, unknown> {
     proxy: "proxy",
     proxyId: "proxy_id",
     recordRecipe: "record_recipe",
+    captchaHandoff: "captcha_handoff",
     secretIds: "secret_ids",
     saveSecrets: "save_secrets",
   };
@@ -1326,6 +1336,8 @@ export interface ComputerOptions {
   ms?: number;
   /** Also return a screenshot. */
   screenshot_after?: boolean;
+  /** What x, y, to_x, to_y mean: "viewport" (default, CSS pixels) or "screenshot" (pixels of the screenshot the API returns; the server divides by `scale`). Any other value is a 400. */
+  space?: "viewport" | "screenshot";
   tab?: string;
 }
 
@@ -1343,6 +1355,10 @@ export interface ComputerResult {
   ok: boolean;
   width: number;
   height: number;
+  /** Screenshot size over viewport size, and the screenshot's size in pixels. */
+  scale: number;
+  screenshot_width: number;
+  screenshot_height: number;
   screenshot?: ComputerScreenshot;
 }
 
@@ -1860,6 +1876,18 @@ export interface PageAction {
   accept?: boolean;
   tab?: string;
   json?: boolean;
+  session?: string;
+}
+
+/** A file for upload(): a path (Node only), a Blob or File, or bytes (Buffer, Uint8Array, Blob) with a name. */
+export type UploadFileInput = string | Blob | { name: string; data: Blob | Uint8Array };
+
+/** The target element of upload(): `id` from a view, or `role` + `name`; `tab` and `session` as for act(). */
+export interface UploadOptions {
+  id?: number;
+  role?: string;
+  name?: string;
+  tab?: string;
   session?: string;
 }
 
@@ -3070,6 +3098,7 @@ export class Client {
       const j = await this.getJob(jobId, { wait: 30 });
       try { opts.onProgress?.(j); } catch { /* never let callback break the loop */ }
       if (TERMINAL_STATUSES.includes(j.status)) return j;
+      if (opts.returnOnInputRequired && j.status === "input_required") return j;
       if (opts.timeoutMs != null && (Date.now() - start) > opts.timeoutMs) {
         throw new TimeoutError(`waitForJob exceeded ${opts.timeoutMs}ms — last status: ${j.status}`);
       }
@@ -3120,9 +3149,12 @@ export class Client {
    * the names; see CreateTaskOptions.secrets).
    */
   async runTask(opts: CreateTaskOptions & WaitOptions): Promise<Job> {
-    const { timeoutMs, pollMs, onProgress, ...createOpts } = opts;
+    const { timeoutMs, pollMs, onProgress, returnOnInputRequired, ...createOpts } = opts;
     const job = await this.createTask(createOpts);
-    return this.waitForJob(job.id, { timeoutMs: timeoutMs ?? 600_000, pollMs, onProgress });
+    return this.waitForJob(job.id, {
+      timeoutMs: timeoutMs ?? 600_000, pollMs, onProgress,
+      returnOnInputRequired: returnOnInputRequired ?? createOpts.captchaHandoff === true,
+    });
   }
 
   // ── Sessions (follow-up messages on the same browser) ──────────────────
@@ -3845,6 +3877,38 @@ export class Client {
     const r = await this.request<ActResult>("POST", `/v1/agents/${encodeURIComponent(agentId)}/act`, {
       body, timeoutMs: 90_000,
     });
+    return this.rememberPage(agentId, r);
+  }
+
+  /**
+   * POST /v1/agents/{id}/act as multipart/form-data: puts files into a file
+   * input of the page (the "upload" action with the bytes). Free. `files`:
+   * paths (Node), Blobs or Files, or `{ name, data }` with a Buffer. At most
+   * 10 files and 25 MB in all (413 PAYLOAD_TOO_LARGE); names must differ;
+   * a failure inside the browser is 422 UPLOAD_FAILED and the page is
+   * untouched. Where the server has file bytes off, the API answers 404.
+   *
+   *   await c.upload(id, ["./cv.pdf"], { id: 14 });
+   */
+  async upload(agentId: string, files: UploadFileInput[], opts: UploadOptions = {}): Promise<ActResult> {
+    const { session, ...target } = opts;
+    const action: Record<string, unknown> = { action: "upload", ...target };
+    const sess = this.pageSession(agentId, opts.tab, session);
+    if (sess) action.session = sess;
+    const form = new FormData();
+    form.append("action", JSON.stringify(action));
+    for (const f of files) {
+      if (typeof f === "string") {
+        const { readFile } = await import("node:fs/promises");
+        const { basename } = await import("node:path");
+        form.append("file", new Blob([await readFile(f)]), basename(f));
+      } else if (f instanceof Blob) {
+        form.append("file", f, (f as File).name ?? "file");
+      } else {
+        form.append("file", f.data instanceof Blob ? f.data : new Blob([f.data as BlobPart]), f.name);
+      }
+    }
+    const r = await this.request<ActResult>("POST", `/v1/agents/${encodeURIComponent(agentId)}/act`, { form, timeoutMs: 90_000 });
     return this.rememberPage(agentId, r);
   }
 

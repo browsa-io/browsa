@@ -151,3 +151,26 @@ def test_async_run_recipe(http):
 
     run = asyncio.run(go())
     assert run.status == "queued" and not run.done
+
+
+def test_create_task_captcha_handoff_only_when_set(http):
+    handlers, calls = http
+    handlers["POST /v1/tasks"] = (202, {"id": "j1", "status": "queued", "kind": "task"})
+    c = client()
+    c.create_task(task="x", llm="browsa", captcha_handoff=True)
+    assert calls[0]["body"]["captcha_handoff"] is True
+    c.create_task(task="x", llm="browsa")
+    assert "captcha_handoff" not in calls[1]["body"]
+
+
+def test_run_task_returns_at_input_required_only_with_captcha_handoff(http):
+    handlers, calls = http
+    handlers["POST /v1/tasks"] = (202, {"id": "j1", "status": "queued", "kind": "task"})
+    handlers["GET /v1/jobs/j1"] = (200, {"id": "j1", "status": "input_required", "kind": "task",
+                                         "input_question": "This page shows a puzzle", "live_url": "https://live.example/x"})
+    c = client()
+    job = c.run_task(task="x", llm="browsa", captcha_handoff=True, timeout=5)
+    assert job.status == "input_required" and job.input_question == "This page shows a puzzle"
+    assert job.live_url == "https://live.example/x"
+    with pytest.raises(Exception, match="exceeded"):
+        c.run_task(task="x", llm="browsa", timeout=0.01)

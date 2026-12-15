@@ -66,3 +66,46 @@ describe("run_task and workspace secrets", () => {
     assert.equal(JSON.parse(r.text).saved_secrets[0].name, "EXAMPLE_COM_LOGIN");
   });
 });
+
+describe("run_task and captcha_handoff", () => {
+  let api, mcp;
+  before(async () => {
+    api = await startMockApi({
+      "POST /v1/tasks": () => [202, { ...DONE, status: "queued", result: null }],
+      [`GET /v1/jobs/${JOB_ID}`]: () => DONE,
+    });
+    mcp = await startMcp(api.url, { BROWSA_MCP_TOOLS: "all" }).init();
+  });
+  after(() => { mcp?.kill(); api?.close(); });
+
+  test("captcha_handoff is sent as true when set and absent when not", async () => {
+    const t = (await mcp.tools()).find((x) => x.name === "run_task");
+    assert.equal(t.inputSchema.properties.captcha_handoff.type, "boolean");
+    await mcp.call("run_task", { task: "x", llm: "browsa", captcha_handoff: true });
+    assert.equal(api.last("/v1/tasks").body.captcha_handoff, true);
+    await mcp.call("run_task", { task: "x", llm: "browsa" });
+    assert.ok(!("captcha_handoff" in api.last("/v1/tasks").body));
+  });
+});
+
+describe("run_task returns the hand-off pause", () => {
+  let api, mcp;
+  before(async () => {
+    api = await startMockApi({
+      "POST /v1/tasks": () => [202, { ...DONE, status: "queued", result: null }],
+      [`GET /v1/jobs/${JOB_ID}`]: () => ({ ...DONE, status: "input_required", outcome: undefined, result: null,
+        input_question: "This page shows a puzzle", live_url: "https://live.example/x" }),
+    });
+    mcp = await startMcp(api.url, { BROWSA_MCP_TOOLS: "all" }).init();
+  });
+  after(() => { mcp?.kill(); api?.close(); });
+
+  test("with captcha_handoff it returns input_required with the question, live_url and a note", async () => {
+    const r = await mcp.call("run_task", { task: "x", llm: "browsa", captcha_handoff: true });
+    const out = JSON.parse(r.text);
+    assert.equal(out.status, "input_required");
+    assert.equal(out.input_question, "This page shows a puzzle");
+    assert.equal(out.live_url, "https://live.example/x");
+    assert.match(out.note, /continues by itself/);
+  });
+});

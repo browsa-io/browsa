@@ -212,7 +212,7 @@ Everything else from 0.5 is in groups you turn on with `BROWSA_MCP_TOOLS` (comma
 | `schedules` | `create_schedule`, `list_schedules` |
 | `webhooks` | `list_webhooks`, `create_webhook`, `delete_webhook` |
 | `cdp` | `start_browser`, `stop_browser` (a CDP address, to drive the browser from your own code) |
-| `computer` | `computer` (one pixel-coordinate action in a running Phantom browser, for models that work from screenshots: screenshot, mouse_move, left_click, right_click, double_click, drag, scroll, key, type, wait; free; x and y are viewport pixels, divide a point read off the screenshot by the answer's `screenshot.scale`) |
+| `computer` | `computer` (one pixel-coordinate action in a running Phantom browser, for models that work from screenshots: screenshot, mouse_move, left_click, right_click, double_click, drag, scroll, key, type, wait; free; x and y are viewport pixels, divide a point read off the screenshot by the answer's `screenshot.scale`, or send `space: "screenshot"` and the server divides) |
 | `captcha_page` | `detect_captcha`, `solve_captcha_on_page`, `captcha_allowance`: captcha solving for a browser of your own, [below](#captchas-in-your-own-browser) |
 | `captcha` | `solve_captcha_task` (Browsa's captcha API, for pages outside a Browsa browser; the answer says what the solve cost), `list_captcha_types` (every type with its parameters, price and measured pass rate), `report_captcha_result` (tell Browsa whether the site took a solution; an incorrect report refunds that solve once, within limits: within 15 minutes of the solve, and a capped share of the workspace's solves of the last 24 hours. The answer's `refunded` says whether it did) |
 | `profiles` | `list_profiles`, `create_profile`, `open_profile`, `close_profile`, `update_profile`, `delete_profile`, `profile_runs`, `clone_profile`, `bulk_profiles`, `profile_cookies`, `import_profile_cookies`, `list_extensions`, `add_extension`, `delete_extension`, `list_trashed_profiles`, `restore_profile`, `network_log`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`: [saved profiles](#saved-profiles) |
@@ -264,6 +264,7 @@ One automated job runs on a saved profile at a time: a task, a robot row or a pa
 
 - `fetch_page` takes `profile`: the page is read in that profile's own browser, with its cookies. The default country is not sent with a profile, because the profile has its own location.
 - `run_task` takes `profile_id`. A task on a closed profile opens its browser and closes it when the task ends (billed per minute); `keep_open` keeps it open; a profile that was already open is reused and left open.
+- `run_task` takes `captcha_handoff: true` (opt in). If the solver gives up on a captcha, `run_task` returns early with status `input_required` and a `live_url` where you solve it by hand. The task then continues by itself (it waits up to 10 minutes); follow it with `get_job`.
 - `create_schedule` (in `schedules`) takes `profile_id`: every run uses the profile, and a run that finds it busy is skipped until the next one.
 - A robot (`list_robots` shows its `profile_id`) needs its profile closed when a run starts. With a browser open on it, the row fails with `profile_in_use` and is not charged. Robots are created in the dashboard or with the API.
 
@@ -281,7 +282,7 @@ The tool definitions a client loads before the first message, per setting. Token
 | `schedules` | `schedules,-core` | 2 | 539 |
 | `webhooks` | `webhooks,-core` | 3 | 281 |
 | `cdp` | `cdp,-core` | 2 | 895 |
-| `computer` | `computer,-core` | 1 | 435 |
+| `computer` | `computer,-core` | 1 | 481 |
 | `profiles` | `profiles,-core` | 24 | 5,909 |
 | `admin` | `admin,-core` | 6 | 640 |
 | everything | `all` | 62 | 14,217 |

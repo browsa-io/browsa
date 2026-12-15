@@ -62,6 +62,7 @@ export function browsaTools(client: Client, options: BrowsaToolsOptions = {}) {
         text: z.string().optional().describe("type: the text"),
         ms: z.number().int().max(30000).optional().describe("wait: milliseconds"),
         screenshot_after: z.boolean().optional(),
+        space: z.enum(["viewport", "screenshot"]).optional().describe("what x, y, to_x, to_y mean; default viewport"),
       }),
       execute: ({ browserId, action, ...options }) => client.computer(browserId, action as ComputerActionName, options),
     }),

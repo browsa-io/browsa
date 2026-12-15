@@ -46,6 +46,17 @@ describe("computer group", () => {
     } finally { mcp.kill(); }
   });
 
+  test("space is in the schema and goes through to the API", async () => {
+    const mcp = await startMcp(api.url, { BROWSA_MCP_TOOLS: "computer" }).init();
+    try {
+      const t = (await mcp.tools()).find((x) => x.name === "computer");
+      assert.deepEqual(t.inputSchema.properties.space.enum, ["viewport", "screenshot"]);
+      const r = await mcp.call("computer", { browser_id: "agt_1", action: "left_click", x: 5, y: 6, space: "screenshot" });
+      assert.ok(!r.isError, r.text);
+      assert.deepEqual(api.last("/v1/agents/agt_1/computer").body, { action: "left_click", x: 5, y: 6, space: "screenshot" });
+    } finally { mcp.kill(); }
+  });
+
   test("a click sends the point and no browser_id; an API error is a tool error", async () => {
     const mcp = await startMcp(api.url, { BROWSA_MCP_TOOLS: "computer" }).init();
     try {

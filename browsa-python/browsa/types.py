@@ -689,6 +689,10 @@ class ComputerResult(TypedDict, total=False):
     ok: bool
     width: int
     height: int
+    # Screenshot size over viewport size, and the screenshot's size in pixels.
+    scale: float
+    screenshot_width: int
+    screenshot_height: int
     screenshot: ComputerScreenshot
 
 

@@ -97,6 +97,14 @@ Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile 
 | `addExtension({ storeUrl } \| { file, filename? })` | `POST /v1/extensions` |
 | `deleteExtension(id)` | `DELETE /v1/extensions/{id}` |
 
+## Captcha hand-off
+
+Opt in per task. If the solver gives up on a captcha still on the page, the task pauses (`input_required`) and the `task.needs_user` webhook carries a `live_url`. Solve it there and the task continues. It waits up to 10 minutes. `runTask` returns the paused job (status, `inputQuestion`, `liveUrl`) instead of waiting it out.
+
+```ts
+const job = await c.runTask({ task: "Log in and download the invoice", llm: "browsa", captchaHandoff: true });
+```
+
 ## Use a profile
 
 Run a task, a page read or a robot on a saved profile and it works with the profile's cookies and logins.
@@ -335,6 +343,21 @@ await fs.writeFile("net.har", JSON.stringify(har));
 ```
 
 Actions: `screenshot`, `mouse_move`, `left_click`, `right_click`, `double_click`, `drag` (`to_x`, `to_y`), `scroll` (`delta_x`, `delta_y`), `key`, `type`, `wait` (`ms`). A point outside the viewport is a 400; `HELD_BY_HUMAN`, `DIALOG_OPEN` and `BROWSER_BUSY` are 409s as for `act()`. The HAR has no header values, bodies or cookies; the Firefox family has no network log.
+
+### File upload and `space` (0.18.0)
+
+New in 0.18.0 (not published yet).
+
+```ts
+// Put files into a file input of the page: `id` from observe(), or role + name.
+await c.upload(browserId, ["./cv.pdf", { name: "note.txt", data: Buffer.from("hi") }], { id: 14 });
+
+// Send a point as the screenshot shows it; the server divides by the scale.
+const r = await c.computer(browserId, "left_click", { x: 320, y: 180, space: "screenshot" });
+// r.scale, r.screenshot_width, r.screenshot_height next to width and height.
+```
+
+`upload` takes paths (Node), Blobs or Files, or `{ name, data }`; at most 10 files and 25 MB in all (413 `PAYLOAD_TOO_LARGE`), names must differ, and a browser-side failure is 422 `UPLOAD_FAILED` with the page untouched. A server with file bytes switched off answers 404; the older `act(id, { action: "upload", files: [paths on the browser's machine] })` still works. `space` is `"viewport"` (default) or `"screenshot"`; the bounds are checked in the space you chose.
 
 ## Vercel AI SDK
 

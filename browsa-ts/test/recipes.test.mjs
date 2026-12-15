@@ -123,3 +123,26 @@ test("createTask sends recordRecipe as record_recipe; job reads recipe_draft_id"
   assert.equal(job.recordRecipe, true);
   assert.equal((await c.getJob("j2")).recipeDraftId, null);
 });
+
+test("createTask sends captchaHandoff as captcha_handoff only when set", async () => {
+  const seen = [];
+  const c = client({ "POST /v1/tasks": async () => json({ id: "j1", status: "queued", kind: "task" }, 202) }, seen);
+  await c.createTask({ task: "x", llm: "browsa", captchaHandoff: true });
+  assert.equal(seen[0].body.captcha_handoff, true);
+  assert.equal("captchaHandoff" in seen[0].body, false);
+  await c.createTask({ task: "x", llm: "browsa" });
+  assert.equal("captcha_handoff" in seen[1].body, false);
+});
+
+test("runTask returns at input_required only with captchaHandoff", async () => {
+  const paused = { id: "j1", status: "input_required", kind: "task", input_question: "This page shows a puzzle", live_url: "https://live.example/x" };
+  const mk = () => client({
+    "POST /v1/tasks": async () => json({ id: "j1", status: "queued", kind: "task" }, 202),
+    "GET /v1/jobs/j1": async () => json(paused),
+  });
+  const job = await mk().runTask({ task: "x", llm: "browsa", captchaHandoff: true, timeoutMs: 5000 });
+  assert.equal(job.status, "input_required");
+  assert.equal(job.inputQuestion, "This page shows a puzzle");
+  assert.equal(job.liveUrl, "https://live.example/x");
+  await assert.rejects(() => mk().runTask({ task: "x", llm: "browsa", timeoutMs: 20, pollMs: 5 }), /exceeded/);
+});

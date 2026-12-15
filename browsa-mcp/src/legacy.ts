@@ -124,6 +124,10 @@ export const legacyTools = [
           type: "string",
           description: "With keep_open: stop after this long with nothing connected, e.g. \"10m\"; \"off\" = never.",
         },
+        captcha_handoff: {
+          type: "boolean",
+          description: "Opt in: if the solver gives up on a captcha, run_task returns early with status input_required, input_question and live_url, where the user solves it by hand. The task then continues by itself (up to 10 minutes); follow it with get_job. Off by default.",
+        },
         timeout_minutes: {
           type: "integer",
           description: "Max wall-clock minutes to wait before returning. Default 10.",
@@ -267,6 +271,7 @@ export const legacyTools = [
         text: { type: "string", description: "type: the text." },
         ms: { type: "integer", description: "wait: milliseconds, at most 30000." },
         screenshot_after: { type: "boolean", description: "Also return a screenshot." },
+        space: { type: "string", enum: ["viewport", "screenshot"], description: "What x, y, to_x, to_y are in: viewport (default) or pixels of the screenshot; the server divides by scale." },
         tab: { type: "string", description: "Tab id." },
       },
     },
@@ -658,6 +663,23 @@ async function listModels() {
 // How the run ended, in the API's own words. A job can be `completed` and
 // still not have done the task (outcome "failed"), so every job result
 // carries these. Empty signals are left out.
+const CAPTCHA_HANDOFF_NOTE =
+  "The task is paused on a captcha the solver could not pass. Give the user the live_url to solve it by hand. " +
+  "The task continues by itself once the captcha is gone (no reply needed, up to 10 minutes); call get_job with wait_seconds to follow it.";
+
+// runTask, but a hand-off pause (input_required) also ends the wait. The published SDK's wait only stops at a final status.
+async function runTaskOrPause(client: Client, handoff: boolean, opts: Parameters<Client["runTask"]>[0]) {
+  if (!handoff) return client.runTask(opts);
+  const { timeoutMs = 600_000, pollMs, onProgress, ...createOpts } = opts;
+  const created = await client.createTask(createOpts);
+  const start = Date.now();
+  for (;;) {
+    const j = await client.getJob(created.id, { wait: 30 });
+    if (["completed", "failed", "cancelled", "input_required"].includes(j.status)) return j;
+    if (Date.now() - start > timeoutMs) throw new Error(`run_task exceeded ${timeoutMs}ms, last status: ${j.status}`);
+  }
+}
+
 function outcomeFields(job: { outcome?: string; outcomeMessage?: string; signals?: unknown[] }) {
   return {
     outcome: job.outcome,
@@ -857,7 +879,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
         // The "no key" answer comes from POST /v1/tasks, before any job
         // exists, so retrying runTask on the hosted model is safe.
         const { result: job, fellBack } = await submitWithHostedFallback(choice, (c) =>
-          client.runTask({
+          runTaskOrPause(client, args.captcha_handoff === true, {
             task: args.task,
             // Omitted fields are dropped from the request body.
             llm: c.llm as string,
@@ -875,6 +897,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
             save_secrets: typeof args.save_secrets === "boolean" ? args.save_secrets : undefined,
             keep_open: typeof args.keep_open === "string" && args.keep_open ? args.keep_open : undefined,
             idle_timeout: typeof args.idle_timeout === "string" && args.idle_timeout ? args.idle_timeout : undefined,
+            captchaHandoff: args.captcha_handoff === true ? true : undefined,
             timeoutMs: (args.timeout_minutes ?? 10) * 60_000,
           }),
         );
@@ -885,6 +908,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           ...outcomeFields(job),
           steps: `${job.stepCount}/${job.progressTotal}`,
           live_url: job.liveUrl,
+          ...(job.status === "input_required" ? { input_question: job.inputQuestion, note: CAPTCHA_HANDOFF_NOTE } : {}),
           credits_charged: job.creditsCharged,
           ...(typeof job.raw?.credits_charged_usd === "string" ? { credits_charged_usd: job.raw.credits_charged_usd } : {}),
           ...proxyUsage(job.raw),

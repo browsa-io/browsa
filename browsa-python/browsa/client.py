@@ -88,9 +88,11 @@ class _Transport:
         extra_headers: Optional[dict] = None,
         raw: bool = False,
         file: Optional[tuple] = None,
+        parts: Optional[list] = None,
     ) -> Any:
         """``file=(field, filename, bytes)`` sends a multipart/form-data
-        upload instead of a JSON body. raw=True returns the response body as bytes whatever its
+        upload instead of a JSON body; ``parts=[(field, filename or None, bytes), ...]``
+        sends several parts (a part without a filename is a plain field). raw=True returns the response body as bytes whatever its
         Content-Type (file downloads: a .json output file stays bytes)."""
         url = f"{self.base_url}{path}"
         if query:
@@ -106,13 +108,19 @@ class _Transport:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
         if file is not None:
-            field, filename, content = file
+            parts = [file]
+        if parts is not None:
             boundary = "browsa" + uuid.uuid4().hex
-            safe_name = str(filename).replace('"', "").replace("\r", "").replace("\n", "")
-            data = (
-                f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{safe_name}\"\r\n"
-                "Content-Type: application/octet-stream\r\n\r\n"
-            ).encode("utf-8") + bytes(content) + f"\r\n--{boundary}--\r\n".encode("utf-8")
+            data = b""
+            for field, filename, content in parts:
+                disp = f'form-data; name="{field}"'
+                if filename is not None:
+                    safe_name = str(filename).replace('"', "").replace("\r", "").replace("\n", "")
+                    disp += f'; filename="{safe_name}"'
+                ctype = "application/octet-stream" if filename is not None else "application/json"
+                data += (f"--{boundary}\r\nContent-Disposition: {disp}\r\nContent-Type: {ctype}\r\n\r\n"
+                         ).encode("utf-8") + bytes(content) + b"\r\n"
+            data += f"--{boundary}--\r\n".encode("utf-8")
             headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
         if extra_headers:
             # Caller-provided headers (e.g. Idempotency-Key) take priority
@@ -704,6 +712,7 @@ class Client:
         proxy: Optional[Proxy] = None,
         proxy_id: Optional[str] = None,
         record_recipe: Optional[bool] = None,
+        captcha_handoff: Optional[bool] = None,
         secret_ids: Optional[List[str]] = None,
         save_secrets: Optional[bool] = None,
         engine: Optional[str] = None,
@@ -818,6 +827,12 @@ class Client:
         record_recipe: record the run as a recipe draft (replays). When the
         task has finished, ``job.recipe_draft_id`` is set; create_recipe(
         from_job_id=job.id) turns it into a recipe for run_recipe().
+
+        captcha_handoff: opt in to a captcha hand-off. When the solver gives
+        up on a captcha still on the page, the task pauses (status
+        ``input_required``) and the ``task.needs_user`` webhook carries a
+        ``live_url``. Solve it there and the task continues. It waits up to
+        10 minutes. Off by default.
         """
         body: dict = {
             "task": task,
@@ -852,6 +867,7 @@ class Client:
             "proxy": proxy,
             "proxy_id": proxy_id,
             "record_recipe": record_recipe,
+            "captcha_handoff": captcha_handoff,
             "secret_ids": list(secret_ids) if secret_ids is not None else None,
             "save_secrets": save_secrets,
         }.items():
@@ -899,6 +915,7 @@ class Client:
         poll: float = DEFAULT_POLL_INTERVAL,
         timeout: Optional[float] = None,
         on_progress: Optional[Any] = None,
+        return_on_input_required: bool = False,
     ) -> Job:
         """Block until the job reaches a terminal state.
 
@@ -912,6 +929,9 @@ class Client:
             timeout: Total wall-clock seconds to wait. None = forever.
             on_progress: Optional callable(Job) called after every poll —
                 great for tqdm progress bars or live UI updates.
+            return_on_input_required: also return when the job is
+                ``input_required`` (paused for you), as it is. run_task sets
+                it when captcha_handoff=True.
         """
         start = time.monotonic()
         while True:
@@ -922,7 +942,7 @@ class Client:
                 except Exception:
                     # never let a user callback break the wait loop
                     pass
-            if j.is_terminal:
+            if j.is_terminal or (return_on_input_required and j.status == JobStatus.INPUT_REQUIRED):
                 return j
             if timeout is not None and (time.monotonic() - start) > timeout:
                 raise errors.TimeoutError(
@@ -1029,7 +1049,8 @@ class Client:
             save_secrets=save_secrets,
             **kwargs,
         )
-        return self.wait_for_job(job.id, timeout=timeout, on_progress=on_progress)
+        return self.wait_for_job(job.id, timeout=timeout, on_progress=on_progress,
+                                 return_on_input_required=kwargs.get("captcha_handoff") is True)
 
     # ── Sessions (follow-up messages on the same browser) ────────────────
 
@@ -1981,6 +2002,39 @@ class Client:
         r = self._t.request("POST", f"/v1/agents/{agent_id}/act", body=body, timeout=90.0)
         return self._remember_page(agent_id, r)
 
+    def upload(self, agent_id: str, files: List[Any], *, id: Optional[int] = None,
+               role: Optional[str] = None, name: Optional[str] = None,
+               tab: Optional[str] = None, session: Optional[str] = None) -> dict:
+        """POST /v1/agents/:id/act as multipart/form-data: puts files into a
+        file input of the page (the ``upload`` action with the bytes). Free.
+
+        ``files``: paths (str or PathLike), ``(name, bytes)`` pairs, or open
+        binary file objects. Target the input with ``id`` (from a view) or
+        ``role`` + ``name``. At most 10 files and 25 MB in all (413
+        PAYLOAD_TOO_LARGE); names must differ; a failure inside the browser is
+        422 UPLOAD_FAILED and the page is untouched. Where the server has
+        file bytes off, the API answers 404. Returns what act() returns::
+
+            c.upload(agent_id, ["cv.pdf"], id=14)
+        """
+        action: dict = {"action": "upload"}
+        for k, v in (("id", id), ("role", role), ("name", name), ("tab", tab)):
+            if v is not None: action[k] = v
+        sess = self._page_session(agent_id, tab, session)
+        if sess: action["session"] = sess
+        parts: list = [("action", None, json.dumps(action).encode("utf-8"))]
+        for f in files:
+            if isinstance(f, tuple):
+                fname, content = f
+                parts.append(("file", fname, content if isinstance(content, (bytes, bytearray)) else content.read()))
+            elif hasattr(f, "read"):
+                parts.append(("file", os.path.basename(str(getattr(f, "name", "file"))), f.read()))
+            else:
+                with open(f, "rb") as fh:
+                    parts.append(("file", os.path.basename(str(f)), fh.read()))
+        r = self._t.request("POST", f"/v1/agents/{agent_id}/act", parts=parts, timeout=90.0)
+        return self._remember_page(agent_id, r)
+
     def auto(self, task: str, *, llm: Optional[str] = None,
              llm_api_key: Optional[str] = None, llm_base_url: Optional[str] = None,
              max_steps: Optional[int] = None,
@@ -2675,7 +2729,9 @@ class Client:
         mouse_move, the clicks, a drag's start, a scroll's position),
         ``to_x``, ``to_y`` (drag end), ``delta_x``, ``delta_y`` (scroll),
         ``key`` (``"ctrl+a"``), ``text``, ``ms`` (wait, at most 30000),
-        ``screenshot_after``::
+        ``screenshot_after``, ``space`` (``"viewport"``, the default, or
+        ``"screenshot"``: x, y, to_x, to_y are then pixels of the
+        screenshot the API returns and the server divides by the scale)::
 
             shot = c.computer(agent_id, "screenshot")
             x, y = to_viewport_point(320, 180, shot["screenshot"]["scale"])
@@ -2880,9 +2936,11 @@ class AsyncClient:
         return await asyncio.to_thread(self._sync.respond_to_job, job_id, response)
 
     async def wait_for_job(self, job_id: str, *, poll: float = DEFAULT_POLL_INTERVAL,
-                           timeout: Optional[float] = None, on_progress: Optional[Any] = None) -> Job:
+                           timeout: Optional[float] = None, on_progress: Optional[Any] = None,
+                           return_on_input_required: bool = False) -> Job:
         return await asyncio.to_thread(self._sync.wait_for_job, job_id,
-                                        poll=poll, timeout=timeout, on_progress=on_progress)
+                                        poll=poll, timeout=timeout, on_progress=on_progress,
+                                        return_on_input_required=return_on_input_required)
 
     async def stream_job_events(self, job_id: str, *, after: int = 0,
                                 wait: int = 25) -> AsyncIterator[dict]:
@@ -3086,6 +3144,9 @@ class AsyncClient:
 
     async def act(self, agent_id: str, action: Union[str, dict], **kw: Any) -> dict:
         return await asyncio.to_thread(self._sync.act, agent_id, action, **kw)
+
+    async def upload(self, agent_id: str, files: List[Any], **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.upload, agent_id, files, **kw)
 
     async def connect(self, agent_id: str, **kw: Any) -> dict:
         return await asyncio.to_thread(self._sync.connect, agent_id, **kw)
