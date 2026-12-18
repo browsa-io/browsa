@@ -192,6 +192,14 @@ function stateOf(id: string): BrowserState {
   return b;
 }
 
+/** The browser (default: the last one) and the view session of a tab, for tools outside core that act on element ids. */
+export function viewOf(browserId?: string, tab?: string): { id: string; tab?: string; session?: string } {
+  const id = String(browserId || lastBrowser || "");
+  const b = browsers.get(id);
+  const t = tab ?? b?.last;
+  return { id, tab: t || undefined, session: t ? b?.sessions.get(t) : undefined };
+}
+
 /** Thrown for a tool call that cannot go on; the message is the answer. */
 export class ToolError extends Error {}
 

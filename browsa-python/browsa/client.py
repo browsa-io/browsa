@@ -1348,8 +1348,9 @@ class Client:
         recipe's params schema (400 PARAMS_INVALID). With ``wait`` (seconds,
         up to 60) the call returns the finished run when it ends in time;
         otherwise the queued run (see get_recipe_run). ``proxy`` is
-        ``{"network": "auto" | "datacenter" | "residential" | "default",
-        "country": "us"}``; the recipe's exit when omitted. A successful run
+        ``{"network": "auto" | "datacenter" | "residential" | "none" | "default",
+        "country": "us"}``; the recipe's exit when omitted. ``"none"`` leaves from
+        Browsa's own address only, never residential. A successful run
         costs the recipe's price_credits; failed runs cost nothing.
 
         ``secret_ids``: the workspace secrets (names or ids) the recipe's

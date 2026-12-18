@@ -4,6 +4,7 @@ import type { CreateTaskOptions, Proxy } from "../dist/index.js";
 export const own: Proxy = { type: "socks5", host: "gw.example.net", port: 1080, username: "u", password: "p" };
 export const net: Proxy = { network: "residential", country: "gb" };
 export const netOnly: Proxy = { network: "datacenter" };
+export const noneNet: Proxy = { network: "none" };
 export const task: CreateTaskOptions = { task: "x", proxy: { network: "datacenter", country: "us" } };
 
 // @ts-expect-error a network takes no host next to it

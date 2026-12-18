@@ -2,7 +2,7 @@
 
 Ten small scripts for [Browsa](https://browsa.io). Each one states its credit cost at the top.
 
-You need a Browsa API key: create one at <https://app.browsa.io/dashboard/keys>. New accounts get 100 free credits after email verification, no card.
+You need a Browsa API key: create one at <https://app.browsa.io/dashboard/keys>. New accounts get $1 of free credits after email verification, no card.
 
 | File | Language | What it does | Cost in credits |
 |---|---|---|---|

@@ -71,7 +71,7 @@ describe("what the server says about itself", () => {
     const mcp = await startMcp(null, { BROWSA_MCP_TOOLS: "all" }).init();
     try {
       const { result } = await mcp.rpc("tools/list", {});
-      assert.equal(result.tools.length, 62);
+      assert.equal(result.tools.length, 63);
       for (const t of result.tools) {
         const a = t.annotations;
         assert.ok(a, `${t.name} has annotations`);

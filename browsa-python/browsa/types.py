@@ -1031,7 +1031,9 @@ class NetworkProxy(_NetworkProxyRequired, total=False):
     """A tier of Browsa's built-in proxy network, billed per GB from
     credits: ``{"network": "datacenter"}`` or ``{"network": "residential",
     "country": "us"}``. country is a lowercase ISO alpha-2 code and may be
-    left out. Nothing else goes next to network (no host, port, server,
+    left out. ``{"network": "none"}`` (scrape, recipes, auto and tasks) leaves
+    from Browsa's own address only, never residential. Nothing else goes next
+    to network (no host, port, server,
     username, password or type), and no proxy_id with it.
 
     Available only when ``Client.proxy_network()`` reports ``enabled``; its

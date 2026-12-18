@@ -2,14 +2,19 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
-## 0.18.0 (npm `browsa` and PyPI `browsa`, `@browsa/mcp`), 2026-12-15 (prepared, not published)
+## 0.19.0 (npm `browsa` and PyPI `browsa`, `@browsa/mcp`), 2026-12-18
+
+- `@browsa/mcp` (new tool group `upload`, off by default): the tool `upload` puts local files into a file input of the page (`files` as paths, at most 10 and 25 MB in all; `id` or `role` + `name`, `tab`), as multipart on `POST /v1/agents/{id}/act`, as the SDKs' `upload` does.
+- Exit address: the API accepts `"proxy": {"network": "none"}` on scrape, recipes, `/v1/auto` and tasks (Browsa's own address only, never residential). A request with no proxy uses the automatic exit by default: it starts on Browsa's own address and moves to residential only when the site refuses it. npm `browsa` and PyPI `browsa`: `"none"` is a typed network on tasks, recipe runs and `NetworkProxy`. No other behaviour change.
+
+## 0.18.0 (npm `browsa` and PyPI `browsa`, `@browsa/mcp`), 2026-12-15
 
 - File upload: `act` with the file bytes, as multipart on `POST /v1/agents/{id}/act`. npm `browsa`: `upload(id, files, { id | role + name, tab, session })`, files as paths, Blobs or Files, or `{ name, data }`. PyPI `browsa`: `upload(id, files, id= | role= + name=, tab=, session=)` on `Client` and `AsyncClient`, files as paths, `(name, bytes)` pairs or open binary files. At most 10 files and 25 MB in all (413), unique names, 422 `UPLOAD_FAILED` when the browser refuses a file. The server has file bytes off per workspace and answers 404 where off.
 - Computer `space` option: `computer(..., { space: "viewport" | "screenshot" })` / `computer(..., space=...)`: x, y, to_x, to_y in the pixels of the screenshot the API returns. The answer now types `scale`, `screenshot_width` and `screenshot_height`. `browsa/ai` `computer` tool and the MCP `computer` tool (about 481 tokens now) take `space` too.
 - Captcha hand-off option: a task pauses and returns a live link when the solver gives up (server side, already live; no SDK change).
 - `@browsa/mcp`: `space` on `computer` only. `act` keeps `files` as paths on the browser's machine; it does not upload local bytes.
 
-## 0.17.0 (npm `browsa` and PyPI `browsa`, `@browsa/mcp`), 2026-12-14 (prepared, not published)
+## 0.17.0 (npm `browsa` and PyPI `browsa`, `@browsa/mcp`), 2026-12-14
 
 The 0.16.0 changes below were never published; they ship in this version. The three API features here are live on production.
 

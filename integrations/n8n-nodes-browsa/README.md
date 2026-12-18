@@ -59,7 +59,7 @@ Source: [n8n docs, install verified community nodes](https://docs.n8n.io/integra
 
 The node uses one credential, **Browsa API**:
 
-1. Sign up at [app.browsa.io](https://app.browsa.io). New accounts get 100 free credits after email verification, with no card.
+1. Sign up at [app.browsa.io](https://app.browsa.io). New accounts get $1 of free credits after email verification, with no card.
 2. Create an API key on [API keys](https://app.browsa.io/dashboard/keys). It starts with `agt_live_`. The secret is shown once.
 3. In n8n, create a **Browsa API** credential and paste the key.
 

@@ -711,6 +711,12 @@ test("a network proxy is sent as { network, country } on tasks, schedules and br
   assert.deepEqual(calls[5].body, { proxy: { type: "socks5", host: "gw.example.net", port: 1080 } });
 });
 
+test("proxy network none is sent as given on tasks", async () => {
+  const { c, calls } = recordingClient({ id: "j1", status: "queued", kind: "task" });
+  await c.createTask({ task: "x", llm: "browsa", proxy: { network: "none" } });
+  assert.deepEqual(calls[calls.length - 1].body.proxy, { network: "none" });
+});
+
 test("a job carries its proxy network usage; without one the fields are null and 0", async () => {
   const { c } = recordingClient((u) => u.pathname === "/v1/jobs/j1"
     ? { id: "j1", status: "completed", kind: "task", proxy_network: "datacenter", proxy_bytes: 12300000, proxy_credits: 1 }

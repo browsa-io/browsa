@@ -25,7 +25,7 @@ Create an API key at <https://app.browsa.io/dashboard/keys> and set it:
 export BROWSA_API_KEY=agt_live_...
 ```
 
-or pass it to any tool: `BrowsaScrapeTool(api_key="agt_live_...")`. New accounts get 100 free credits after email verification, with no card.
+or pass it to any tool: `BrowsaScrapeTool(api_key="agt_live_...")`. New accounts get $1 of free credits after email verification, with no card.
 
 ## Quick start
 

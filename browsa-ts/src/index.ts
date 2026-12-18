@@ -208,8 +208,8 @@ export interface ProxyConfig {
   network?: never;
 }
 
-/** The tiers of Browsa's built-in proxy network. */
-export type ProxyNetworkName = "datacenter" | "residential";
+/** The tiers of Browsa's built-in proxy network, and "none": Browsa's own address only, never residential (scrape, recipes, auto and tasks). */
+export type ProxyNetworkName = "datacenter" | "residential" | "none";
 
 /**
  * A tier of Browsa's built-in proxy network, billed per GB from credits:
@@ -2015,8 +2015,8 @@ export interface RunRecipeOptions {
   wait?: number;
   /** An https URL that gets recipe.run.completed or recipe.failed for this run. */
   webhookUrl?: string;
-  /** Where the browser leaves from; the recipe's exit when omitted. */
-  proxy?: { network?: "auto" | "datacenter" | "residential" | "default"; country?: string };
+  /** Where the browser leaves from; the recipe's exit when omitted. "none": Browsa's own address only. */
+  proxy?: { network?: "auto" | "datacenter" | "residential" | "none" | "default"; country?: string };
   /** Run on a saved profile of this workspace. */
   profileId?: string;
   /** Let steps marked mutation (add to cart, submit) run. Off by default. */

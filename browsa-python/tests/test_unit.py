@@ -914,6 +914,8 @@ def test_network_proxy_is_sent_as_given():
     c.create_task(task="x", llm="browsa", proxy={"network": "residential", "country": "gb"})
     assert c._t.calls[-1][2]["proxy"] == {"network": "residential", "country": "gb"}
     assert "proxy_id" not in c._t.calls[-1][2]
+    c.create_task(task="x", llm="browsa", proxy={"network": "none"})
+    assert c._t.calls[-1][2]["proxy"] == {"network": "none"}
     c.create_task(task="x", llm="browsa", proxy_id="px_1")
     assert c._t.calls[-1][2]["proxy_id"] == "px_1"
     assert "proxy" not in c._t.calls[-1][2]

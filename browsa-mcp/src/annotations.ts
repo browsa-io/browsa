@@ -62,6 +62,8 @@ export const ANNOTATIONS: Record<string, ToolAnnotations> = {
   stop_browser: destructive("Stop a browser", { idempotentHint: true }),
   // computer
   computer: destructive("Pixel-coordinate action in a browser"),
+  // upload
+  upload: write("Upload files to a page"),
   // captcha
   solve_captcha_task: write("Solve a captcha task"),
   list_captcha_types: read("List captcha types"),

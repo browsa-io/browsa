@@ -19,7 +19,7 @@ Built on the official Python SDK, [`browsa`](https://pypi.org/project/browsa/). 
 pip install -U langchain-browsa
 ```
 
-Python 3.10 or newer. Get an API key (it starts with `agt_live_`) at <https://app.browsa.io/dashboard/keys>; new accounts get 100 free credits after email verification, with no card.
+Python 3.10 or newer. Get an API key (it starts with `agt_live_`) at <https://app.browsa.io/dashboard/keys>; new accounts get $1 of free credits after email verification, with no card.
 
 ```bash
 export BROWSA_API_KEY="agt_live_..."
@@ -217,7 +217,7 @@ Worked examples from the pricing page: a 10-step agent task that finishes inside
 
 The tier credits are a server setting and can change; `browsa.Client(...).models()` returns the live values. Use `max_credits` on `BrowsaTaskTool` to cap what one task may spend.
 
-Credit packs: Starter $20 for 200 credits, Growth $100 for 1,200 credits, Pro $500 for 7,500 credits. New accounts get 100 free credits after email verification.
+Credit packs: Starter $20 for 200 credits, Growth $100 for 1,200 credits, Pro $500 for 7,500 credits. New accounts get $1 of free credits after email verification.
 
 ## Development
 

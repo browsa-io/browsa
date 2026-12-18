@@ -2,8 +2,11 @@
 // other than observe and act, which the core tools replace. Answers keep the
 // 0.5 JSON shapes. Turned on per group in server.ts.
 
+import { readFile, stat } from "node:fs/promises";
+import { basename } from "node:path";
 import { Client } from "browsa";
-import { apiGet, apiPost, BrowsaError } from "./api.js";
+import { apiGet, apiPost, apiPostForm, BrowsaError } from "./api.js";
+import { viewOf } from "./core.js";
 import { captchaCall, runCaptchaTask } from "./captcha/client.js";
 import { chargedCredits, guardedSolve, priceOf } from "./captcha/tools.js";
 import { API_KEY, BASE_URL, BASE_URL_SET, PROFILE_IN_USE_TEXT, USER_AGENT } from "./config.js";
@@ -16,6 +19,8 @@ const BYOK_DEFAULT_LLM = "claude-opus-5-5";
 const DEFAULT_LLM_KEY = process.env.BROWSA_LLM_API_KEY || undefined;
 const DEFAULT_LLM_KEY_ID = process.env.BROWSA_LLM_KEY_ID || undefined;
 const DEFAULT_COUNTRY = process.env.BROWSA_COUNTRY;
+const MAX_UPLOAD_FILES = 10;
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const LLM_KEYS_URL = "https://app.browsa.io/dashboard/llm-keys";
 
 // Only read inside tool calls, which server.ts refuses first when there is no key.
@@ -272,6 +277,25 @@ export const legacyTools = [
         ms: { type: "integer", description: "wait: milliseconds, at most 30000." },
         screenshot_after: { type: "boolean", description: "Also return a screenshot." },
         space: { type: "string", enum: ["viewport", "screenshot"], description: "What x, y, to_x, to_y are in: viewport (default) or pixels of the screenshot; the server divides by scale." },
+        tab: { type: "string", description: "Tab id." },
+      },
+    },
+  },
+  {
+    name: "upload",
+    description:
+      "Put files from this machine into a file input of the page in a running Phantom browser. Free. Name the input by its id from observe, " +
+      "or by role and name. At most 10 files and 25 MB in all; the file names must differ. An error from the browser leaves the page untouched. " +
+      "The answer is the same as act's: the changes and how the page settled.",
+    inputSchema: {
+      type: "object",
+      required: ["files"],
+      properties: {
+        browser_id: { type: "string", description: "The browser (default: the last one used)." },
+        files: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 10, description: "Paths of files on this machine." },
+        id: { type: "integer", description: "The file input's id from observe." },
+        role: { type: "string", description: "Instead of id: the input's role." },
+        name: { type: "string", description: "With role: the input's name." },
         tab: { type: "string", description: "Tab id." },
       },
     },
@@ -988,6 +1012,32 @@ export async function callLegacy(name: string, args: Record<string, any>) {
         const { data, mime, ...shot } = r?.screenshot ?? {};
         const text = ok({ ...r, ...(r?.screenshot ? { screenshot: shot } : {}) }).content[0];
         return { content: [...(typeof data === "string" ? [{ type: "image" as const, data, mimeType: mime || "image/png" }] : []), text] };
+      }
+      case "upload": {
+        const paths = args.files;
+        if (!Array.isArray(paths) || !paths.length || paths.some((p) => typeof p !== "string" || !p)) return fail("files must be a list of paths");
+        if (paths.length > MAX_UPLOAD_FILES) return fail(`at most ${MAX_UPLOAD_FILES} files per upload, got ${paths.length}`);
+        let total = 0;
+        for (const p of paths) {
+          try {
+            const st = await stat(p);
+            if (!st.isFile()) return fail(`not a regular file: ${p}`);
+            total += st.size;
+          } catch { return fail(`cannot read file: ${p}`); }
+        }
+        if (total > MAX_UPLOAD_BYTES) return fail(`the files are ${(total / 1048576).toFixed(1)} MB in all; at most 25 MB`);
+        const v = viewOf(args.browser_id, args.tab);
+        if (!v.id) return fail("browser_id is required");
+        const action: Record<string, unknown> = { action: "upload" };
+        for (const k of ["id", "role", "name"]) if (args[k] !== undefined) action[k] = args[k];
+        if (v.tab) action.tab = v.tab;
+        if (v.session) action.session = v.session;
+        return ok(await apiPostForm(`/v1/agents/${encodeURIComponent(v.id)}/act`, async () => {
+          const form = new FormData();
+          form.append("action", JSON.stringify(action));
+          for (const p of paths) form.append("file", new Blob([await readFile(p)]), basename(p));
+          return form;
+        }));
       }
       case "stop_browser":
         await client.destroyAgent(args.browser_id);

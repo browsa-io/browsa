@@ -20,7 +20,7 @@ Zero dependencies. Pure stdlib. Single-file wheel.
 
 ## Five-line hello world
 
-You need a Browsa API key: create one at [app.browsa.io/dashboard/keys](https://app.browsa.io/dashboard/keys) and set it as `BROWSA_API_KEY`. New accounts get $3 of free credits after email verification, no card.
+You need a Browsa API key: create one at [app.browsa.io/dashboard/keys](https://app.browsa.io/dashboard/keys) and set it as `BROWSA_API_KEY`. New accounts get $1 of free credits after email verification, no card.
 
 ```python
 from browsa import Client
@@ -273,7 +273,7 @@ More: `list`, `get`, `update`, `delete(force=True)`, `import_env`, `usage`, `key
 
 ## Connect from code and survive a cut connection
 
-New in 0.17.0 (not published yet; 0.15.0 has `connect()` only).
+New in 0.17.0.
 
 `create_agent` and `create_profile` take `cores` (4, 6, 8, 12, 16, 20, 24 or 32) and `device_memory` (GB: 4, 8, 16 or 32), the CPU and memory a page reads. Other values are a 400; not for macOS or the Firefox family.
 
@@ -300,7 +300,7 @@ Measured on 2026-12-12 against production (`sdks/examples/reconnect-live`): atta
 
 ## Computer actions, PDF and HAR
 
-New in 0.17.0 (not published yet).
+New in 0.17.0.
 
 ```python
 import json
@@ -326,9 +326,13 @@ json.dump(har, open("net.har", "w"))
 
 Actions: `screenshot`, `mouse_move`, `left_click`, `right_click`, `double_click`, `drag` (`to_x`, `to_y`), `scroll` (`delta_x`, `delta_y`), `key`, `type`, `wait` (`ms`). A point outside the viewport is a 400; `HELD_BY_HUMAN`, `DIALOG_OPEN` and `BROWSER_BUSY` are 409s as for `act()`. The HAR has no header values, bodies or cookies; the Firefox family has no network log. `AsyncClient` has `computer` and `network_log_har` too.
 
+### Exit address (0.19.0)
+
+On scrape, recipes, `auto` and tasks, a request with no `proxy` uses the automatic exit: it starts on Browsa's own address and moves to residential only when the site refuses it. `proxy={"network": "none"}` keeps Browsa's own address only and never uses residential.
+
 ### File upload and `space` (0.18.0)
 
-New in 0.18.0 (not published yet).
+New in 0.18.0.
 
 ```python
 # Put files into a file input of the page: id from observe(), or role= and name=.
