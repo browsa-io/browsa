@@ -189,3 +189,24 @@ test("withReconnect: a browser that is gone (404) counts as stopped", async () =
   );
   assert.equal(h.browsers.length, 1);
 });
+
+test("withReconnect: after a drop, a browser that answers 409 AGENT_NOT_RUNNING is reported as gone, in plain words", async () => {
+  const h = harness([json({ status: "running" })]);
+  let n = 0;
+  const connector = async (url, headers) => { if (++n === 2) throw new BrowsaError("x", { status: 409, code: "AGENT_NOT_RUNNING" }); return h.connector(url, headers); };
+  await assert.rejects(
+    h.c.withReconnect("agt_1", async (b) => { b.drop(); return new Promise(() => {}); }, { connector, sleep }),
+    (e) => e.code === "AGENT_NOT_RUNNING" && /is gone \(closed or expired\)/.test(e.message),
+  );
+});
+
+test("withReconnect: a host that stays unreachable after a drop gives BROWSER_UNREACHABLE, not the gone error", async () => {
+  const h = harness([json({ status: "running" })]);
+  let n = 0;
+  const connector = async (url, headers) => { if (++n > 1) throw new Error("connect ECONNREFUSED"); return h.connector(url, headers); };
+  await assert.rejects(
+    h.c.withReconnect("agt_1", async (b) => { b.drop(); return new Promise(() => {}); }, { connector, sleep, attempts: 3 }),
+    (e) => e.code === "BROWSER_UNREACHABLE" && /still running but could not be reached after 3 tries/.test(e.message),
+  );
+  assert.equal(n, 4);
+});

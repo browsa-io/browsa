@@ -2,7 +2,7 @@
 // handoff, flow, close, fetch_page. Small schemas; answers are plain text whose first
 // line says what happened and, when something stopped, what to do next.
 
-import { apiDelete, apiGet, apiPost, BrowsaError } from "./api.js";
+import { apiCreate, apiDelete, apiGet, apiPost, BrowsaError } from "./api.js";
 import { DEFAULT_COUNTRY, KEYS_URL, PROFILE_IN_USE_TEXT } from "./config.js";
 import { buildRecipe, flowName, newRecording, recordAct, recordRead, type Recording, type Target } from "./flow.js";
 import { elementsOf, type ElementRef, findInView, subtreeLines, tokensOf } from "./viewtext.js";
@@ -151,13 +151,14 @@ export const coreTools = [
         format: { type: "string", enum: ["markdown", "html", "text"], description: "Default markdown." },
         wait_ms: { type: "integer", description: "Default 3000 after load; with wait_until load or stable, the deadline (default 15000, max 60000)." },
         wait_until: { type: "string", enum: ["fixed", "load", "stable", "networkidle"], description: "Default fixed. stable: wait until the page goes quiet; for when no selector is known; check ready.deadline_hit." },
-        wait_for: { type: "string", description: "CSS selector that must match, e.g. \"#results\" (not inside iframes or shadow DOM). Try first when known." },
+        wait_for: { type: "string", description: "CSS selector that must match (not inside iframes or shadow DOM). Try first when known." },
         wait_for_response: {
           type: "object",
           required: ["url_contains"],
           properties: { url_contains: { type: "string" }, status: { type: "integer" } },
           description: "Wait for a response whose URL contains the text.",
         },
+        proxy: { type: "object", description: "{network: none}: Browsa's own address only." },
         profile: { type: "string", description: "Saved profile id: its own browser and cookies. One job per profile (409 PROFILE_IN_USE)." },
         max_chars: { type: "integer", description: `Default ${FETCH_MAX_CHARS}, max ${FETCH_MAX_CHARS_LIMIT}; the rest is cut and counted.` },
       },
@@ -234,6 +235,8 @@ export function explain(e: unknown, tool: string, browserId?: string): string {
     case code === "AGENT_NOT_RUNNING" || (code === "NOT_FOUND" && /agent/i.test(e.message)):
       if (browserId) forget(browserId);
       return next("this browser is gone (it expired or was closed); call open for a new one");
+    case code === "CREATE_TIMEOUT":
+      return next("do not call open again yet: list your browsers at https://app.browsa.io/dashboard (or run `browsa browser list`), close any you did not get an id for, then open again; BROWSA_MCP_CREATE_TIMEOUT_MS gives the call more time");
     case code === "BROWSER_BUSY":
       return next("another call is still running on this browser; retry in a few seconds");
     case code === "HELD_BY_HUMAN":
@@ -347,7 +350,7 @@ async function open(args: Record<string, any>): Promise<string> {
   if (args.profile) body.agent_id = args.profile;
   if (args.proxy) body.proxy = args.proxy;
   if (args.idle_timeout) body.idle_timeout = args.idle_timeout;
-  const a = await apiPost("/v1/agents", body, 120_000);
+  const a = await apiCreate("/v1/agents", body, undefined, args.profile ? `you opened profile ${args.profile}` : undefined);
   const id = String(a.id);
   const b = stateOf(id);
   lastBrowser = id;
@@ -719,6 +722,7 @@ async function fetchPage(args: Record<string, any>): Promise<string> {
   if (args.wait_until != null) body.wait_until = args.wait_until;
   if (args.wait_for != null) body.wait_for = args.wait_for;
   if (args.wait_for_response != null) body.wait_for_response = args.wait_for_response;
+  if (args.proxy != null) body.proxy = args.proxy;
   // A saved profile has its own location: the API refuses a country with agent_id.
   if (typeof args.profile === "string" && args.profile) body.agent_id = args.profile;
   else if (DEFAULT_COUNTRY) body.country = DEFAULT_COUNTRY;

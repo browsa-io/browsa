@@ -291,6 +291,21 @@ test("scrape sends the page-ready waits as snake_case and returns ready", async 
   assert.equal(r.ready.deadline_hit, false);
 });
 
+test("scrape sends proxy network none as given", async () => {
+  let captured = null;
+  const c = new Client({
+    apiKey: "agt_live_test",
+    fetch: mockFetch({
+      "POST /v1/quick/scrape": async (_u, init) => {
+        captured = JSON.parse(init.body);
+        return new Response(JSON.stringify({ url: "https://x" }), { status: 200, headers: { "content-type": "application/json" } });
+      },
+    }),
+  });
+  await c.scrape("https://x", { proxy: { network: "none" } });
+  assert.deepEqual(captured.proxy, { network: "none" });
+});
+
 test("404 NOT_FOUND → NotFoundError with request_id", async () => {
   const c = new Client({
     apiKey: "agt_live_test",

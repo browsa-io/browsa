@@ -113,6 +113,15 @@ class TimeoutError(BrowsaError):  # noqa: A001 — shadows builtin intentionally
     """Local: the SDK timed out waiting on a long-poll or socket read."""
 
 
+class CreateTimeoutError(TimeoutError):
+    """A call that creates a browser got no answer, even after the repeats. The
+    server may have made the browser: list your browsers and stop any you did
+    not get an id for. ``code`` is CREATE_TIMEOUT."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, code="CREATE_TIMEOUT")
+
+
 def from_response(status: int, body: Any) -> BrowsaError:
     """Build the most-specific subclass given a raw response."""
     code = None

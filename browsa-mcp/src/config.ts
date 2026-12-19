@@ -1,7 +1,7 @@
 // Settings from the environment and the command line. Nothing here writes
 // a file: the server keeps its state in memory only.
 
-export const VERSION = "0.19.0";
+export const VERSION = "0.20.0";
 
 /** What to say when the API answers 409 PROFILE_IN_USE: one automated job per saved profile at a time. */
 export const PROFILE_IN_USE_TEXT =
@@ -19,7 +19,8 @@ export const NO_KEY_MESSAGE =
   "BROWSA_API_KEY is not set. Create a key at " + KEYS_URL + ", add it to this MCP server's env, then restart the server.";
 
 /** `--help` / `-h` or `--version` / `-v` on the command line: print and exit, do not start the server. */
-export function cliFlag(argv: string[] = process.argv.slice(2)): "help" | "version" | undefined {
+export function cliFlag(argv: string[] = process.argv.slice(2)): "help" | "version" | "doctor" | undefined {
+  if (argv.includes("--doctor")) return "doctor";
   if (argv.includes("--help") || argv.includes("-h")) return "help";
   if (argv.includes("--version") || argv.includes("-v") || argv.includes("-V")) return "version";
   return undefined;
@@ -33,6 +34,7 @@ An MCP client starts this command; it speaks MCP on stdin and stdout.
 Usage:
   npx -y @browsa/mcp [--tools=<groups>]
   npx -y @browsa/mcp --help | --version
+  npx -y @browsa/mcp --doctor [--browser]
 
 Options:
   --tools=<groups>   Optional tool groups, comma separated (same as BROWSA_MCP_TOOLS):
@@ -40,6 +42,8 @@ Options:
                      -name takes a group or a tool off; -core takes the ten core tools off.
   -h, --help         Print this and exit
   -v, --version      Print the version and exit
+  --doctor           Check your setup (key, API, credits, free slots), one OK or FAIL line each, exit 1 on a FAIL.
+                     --doctor --browser also opens one browser, checks the connection and closes it (costs credits).
 
 Environment:
   BROWSA_API_KEY                  Your Browsa API key. Create a key at ${KEYS_URL}
@@ -52,7 +56,8 @@ Environment:
   BROWSA_CAPTCHA_URL              Default https://captcha.browsa.io
   BROWSA_CAPTCHA_MAX_CREDITS, BROWSA_CAPTCHA_RATE_PER_MINUTE, BROWSA_CAPTCHA_CONCURRENCY
                                   Local limits for captcha solves (off unless set)
-  BROWSA_MCP_RETRIES              Default 2; 0 for none
+  BROWSA_MCP_RETRIES              Repeats of a failed call that is safe to repeat; default 2, at most 2; 0 for none
+  BROWSA_MCP_CREATE_TIMEOUT_MS    Deadline of the call that opens a browser; default 120000
   BROWSA_MCP_REDACT=off           Show URL tokens (debugging only)
 
 Core tools (on by default): open, observe, act, read, screenshot, secrets, handoff, flow, close, fetch_page

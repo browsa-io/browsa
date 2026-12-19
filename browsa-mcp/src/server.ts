@@ -33,13 +33,14 @@ import { refreshCatalogue } from "./captcha/catalogue.js";
 import { callCaptchaPage, CAPTCHA_PAGE_TOOLS, captchaPageTools, setReportToolListed } from "./captcha/tools.js";
 import { annotate } from "./annotations.js";
 import {
-  API_KEY, cliFlag, CORE_TOOLS, enabledExtras, GROUPS, HELP, INSTRUCTIONS, KEYS_URL, NO_KEY_MESSAGE, NO_KEY_TOOLS, REDACT, VERSION,
+  API_KEY, BASE_URL, cliFlag, CORE_TOOLS, enabledExtras, GROUPS, HELP, INSTRUCTIONS, KEYS_URL, NO_KEY_MESSAGE, NO_KEY_TOOLS, REDACT, VERSION,
 } from "./config.js";
 import { callCore, coreTools } from "./core.js";
 import { callLegacy, legacyTools } from "./legacy.js";
 import { callProfiles, PROFILE_TOOLS, profileTools } from "./profiles.js";
 import { getPrompt, listPrompts } from "./prompts.js";
 import { redactUrls } from "./redact.js";
+import { runDoctor } from "./doctor.js";
 
 // --help and --version print and exit: nothing below starts, no key is needed.
 const FLAG = cliFlag();
@@ -132,6 +133,10 @@ if (FLAG === "version") {
   console.log(VERSION);
 } else if (FLAG === "help") {
   console.log(HELP);
+} else if (FLAG === "doctor") {
+  const r = await runDoctor({ apiKey: API_KEY, baseUrl: BASE_URL, browser: process.argv.includes("--browser") });
+  console.log(r.lines.join("\n"));
+  process.exitCode = r.failed ? 1 : 0;
 } else {
   main().catch((e) => {
     console.error("[browsa-mcp] fatal:", e);

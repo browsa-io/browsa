@@ -26,6 +26,12 @@ export interface ClientOptions {
   timeoutMs?: number;
   /** Custom fetch implementation; defaults to global fetch. */
   fetch?: typeof globalThis.fetch;
+  /** Deadline in milliseconds for calls that create a browser (default: `timeoutMs`). A call can set its own `timeoutMs`. */
+  createTimeoutMs?: number;
+  /** Retries after the first try for calls that change nothing (GET, DELETE) and for creates sent with an Idempotency-Key (default 2, at most 2; 0 for none). */
+  retries?: number;
+  /** Replaces the wait between retries (for tests). */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export type JobStatus =
@@ -851,6 +857,7 @@ export type {
   CaptchaCost, CaptchaReport, CaptchaTypeInfo,
 } from "./captcha";
 import { BrowsaError, APIError, AuthError, RateLimitError, InvalidIDError, NotFoundError, TimeoutError, ProfileError, HeldByHumanError, PROFILE_ERROR_CODES } from "./errors";
+import { MAX_RETRIES, MAX_RETRY_AFTER_MS, backoffMs, retryAfterMs } from "./retry";
 import type { ErrorEnvelope } from "./errors";
 
 const DEFAULT_BASE_URL = "https://browsa.io";
@@ -900,6 +907,9 @@ async function loadOptional(names: string[], install: string): Promise<any> {
 const DEFAULT_POLL_MS = 2000;
 import { VERSION } from "./version";
 export { VERSION };
+export { backoffMs, retryAfterMs } from "./retry";
+export { runDoctor } from "./doctor";
+export type { DoctorOptions, DoctorResult } from "./doctor";
 const USER_AGENT = `browsa-ts/${VERSION}`;
 
 // Convert the TOP-LEVEL keys of a request body from camelCase to the
@@ -2955,6 +2965,9 @@ export class Client {
   private apiKey: string;
   private baseUrl: string;
   private timeoutMs: number;
+  private createTimeoutMs: number;
+  private retries: number;
+  private sleepImpl: (ms: number) => Promise<void>;
   private fetchImpl: typeof globalThis.fetch;
   /** View sessions seen by observe()/act(): agent id -> last tab and tab -> session. */
   private pageSessions = new Map<string, { last: string; tabs: Map<string, string> }>();
@@ -2977,6 +2990,9 @@ export class Client {
     const envBase = typeof process !== "undefined" && process.env ? process.env.BROWSA_BASE_URL : undefined;
     this.baseUrl = (opts.baseUrl || envBase || DEFAULT_BASE_URL).replace(/\/+$/, "");
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT;
+    this.createTimeoutMs = opts.createTimeoutMs ?? this.timeoutMs;
+    this.retries = Math.max(0, Math.min(MAX_RETRIES, opts.retries ?? MAX_RETRIES));
+    this.sleepImpl = opts.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms)));
     this.fetchImpl = opts.fetch || globalThis.fetch;
     if (!this.fetchImpl) {
       throw new Error("Global fetch is missing. Node 18+ required, or pass `fetch` in options.");
@@ -2990,7 +3006,7 @@ export class Client {
   private async request<T = unknown>(
     method: string,
     path: string,
-    opts: { body?: unknown; form?: FormData; query?: Record<string, unknown>; timeoutMs?: number; extraHeaders?: Record<string, string> } = {},
+    opts: { body?: unknown; form?: FormData; query?: Record<string, unknown>; timeoutMs?: number; extraHeaders?: Record<string, string>; retries?: number; createHint?: string } = {},
   ): Promise<T> {
     let url = `${this.baseUrl}${path}`;
     if (opts.query) {
@@ -3001,48 +3017,85 @@ export class Client {
       const s = qs.toString();
       if (s) url = `${url}?${s}`;
     }
+    // GET and DELETE change nothing when repeated; a POST is repeated only when it
+    // carries an Idempotency-Key, which makes the server answer the first call's result.
+    const keyed = method === "POST" && !!opts.extraHeaders?.["Idempotency-Key"];
+    const safe = method === "GET" || method === "DELETE";
+    const max = safe || keyed ? Math.min(this.retries, opts.retries ?? MAX_RETRIES) : 0;
+    const timeoutMs = opts.timeoutMs ?? (keyed ? this.createTimeoutMs : this.timeoutMs);
 
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? this.timeoutMs);
-    let resp: Response;
-    try {
-      // Caller-provided headers (e.g. Idempotency-Key) merge in; auth
-      // headers always win so a bug in the call site can't strip auth.
-      const merged: Record<string, string> = {
-        ...(opts.extraHeaders ?? {}),
-        "X-API-Key": this.apiKey,
-        Accept: "application/json",
-        "User-Agent": USER_AGENT,
-        ...(opts.body != null ? { "Content-Type": "application/json" } : {}),
-      };
-      resp = await this.fetchImpl(url, {
-        method,
-        signal: ctrl.signal,
-        headers: merged,
-        body: opts.form ?? (opts.body != null ? JSON.stringify(snakeCaseTopLevelKeys(opts.body)) : undefined),
-      });
-    } catch (e: any) {
-      if (e.name === "AbortError") {
-        throw new TimeoutError(`request timed out after ${opts.timeoutMs ?? this.timeoutMs}ms`);
+    for (let attempt = 0; ; attempt++) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      let resp: Response | undefined;
+      let failure: BrowsaError | undefined;
+      try {
+        // Caller-provided headers (e.g. Idempotency-Key) merge in; auth
+        // headers always win so a bug in the call site can't strip auth.
+        const merged: Record<string, string> = {
+          ...(opts.extraHeaders ?? {}),
+          "X-API-Key": this.apiKey,
+          Accept: "application/json",
+          "User-Agent": USER_AGENT,
+          ...(opts.body != null ? { "Content-Type": "application/json" } : {}),
+        };
+        resp = await this.fetchImpl(url, {
+          method,
+          signal: ctrl.signal,
+          headers: merged,
+          body: opts.form ?? (opts.body != null ? JSON.stringify(snakeCaseTopLevelKeys(opts.body)) : undefined),
+        });
+      } catch (e: any) {
+        failure = e.name === "AbortError"
+          ? new TimeoutError(`request timed out after ${timeoutMs}ms`, { code: "TIMEOUT" })
+          : new BrowsaError(`network error: ${e.message ?? e}`, { code: "NETWORK_ERROR" });
+      } finally {
+        clearTimeout(timer);
       }
-      throw new BrowsaError(`network error: ${e.message ?? e}`);
-    } finally {
-      clearTimeout(timer);
-    }
 
-    const ctype = resp.headers.get("content-type") || "";
-    const isJson = ctype.includes("application/json");
-    const rawText = await resp.text();
-    let parsed: any = null;
-    if (isJson && rawText) {
-      try { parsed = JSON.parse(rawText); } catch { parsed = { error: rawText }; }
+      let wait: number | null = null;
+      if (resp) {
+        const ctype = resp.headers.get("content-type") || "";
+        const isJson = ctype.includes("application/json");
+        const rawText = await resp.text();
+        let parsed: any = null;
+        if (isJson && rawText) {
+          try { parsed = JSON.parse(rawText); } catch { parsed = { error: rawText }; }
+        }
+        if (resp.ok) return (parsed ?? rawText) as T;
+        const ra = resp.headers.get("Retry-After");
+        const after = retryAfterMs(ra);
+        // a gateway answer (no API code) or a 429 is repeated; the API's own errors never
+        const own = !!parsed && typeof parsed === "object" && typeof parsed.code === "string";
+        const retryable = (resp.status === 429 && (safe || keyed)) ||
+          (safe && [502, 503, 504].includes(resp.status) && !own) ||
+          (keyed && resp.status === 409 && parsed?.code === "IDEMPOTENCY_CONFLICT");
+        const tooLong = after !== null && after > MAX_RETRY_AFTER_MS;
+        if (retryable && attempt < max && !tooLong) {
+          // a conflict means the first try is still being carried out: give it time
+          wait = after ?? (resp.status === 409 ? 2_000 * (attempt + 1) : backoffMs(attempt));
+        } else {
+          throwForStatus(resp.status, parsed || { error: rawText || resp.statusText }, ra ? Number(ra) : undefined);
+        }
+      } else if (attempt < max) {
+        wait = backoffMs(attempt);
+      } else if (failure) {
+        if (keyed) throw this.createTimeout(path, timeoutMs, attempt + 1, opts.createHint);
+        throw failure;
+      }
+      await this.sleepImpl(wait ?? 0);
     }
+  }
 
-    if (!resp.ok) {
-      const ra = resp.headers.get("Retry-After");
-      throwForStatus(resp.status, parsed || { error: rawText || resp.statusText }, ra ? Number(ra) : undefined);
-    }
-    return (parsed ?? rawText) as T;
+  /** The create call got no answer: the server may have made the browser. */
+  private createTimeout(path: string, ms: number, tries: number, hint?: string): TimeoutError {
+    return new TimeoutError(
+      `The create call (${path}) got no answer in ${ms}ms after ${tries} ${tries === 1 ? "try" : "tries"}, and the browser may have been created anyway (and charged). ` +
+      `Before you try again, list your browsers (client.listIdentities(), or "browsa browser list") and stop any you did not get an id for.` +
+      (hint ? ` ${hint}` : "") +
+      ` To allow more time, pass timeoutMs on this call or createTimeoutMs on the client.`,
+      { code: "CREATE_TIMEOUT" },
+    );
   }
 
   // ── Tasks ──────────────────────────────────────────────────────────────
@@ -3580,7 +3633,7 @@ export class Client {
    * base64 `pdf` and adds `pdf_bytes` (the decoded file, a Buffer; write it
    * with fs.writeFile). Over 20 MB the API answers 413 and refunds the credit.
    */
-  async scrape(url: string, opts: QuickWaitOptions & QuickProfileOptions & { async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady; pdf?: string; pdf_bytes?: Uint8Array }> {
+  async scrape(url: string, opts: QuickWaitOptions & QuickProfileOptions & { proxy?: { network?: "none" | "auto" | "datacenter" | "residential"; country?: string }; async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady; pdf?: string; pdf_bytes?: Uint8Array }> {
     const { async: isAsync, idempotencyKey, profileId, ...rest } = opts;
     if (profileId != null) (rest as any).agent_id = profileId;
     const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
@@ -3670,6 +3723,10 @@ export class Client {
    * connected ("10m"; "off" = never).
    */
   async createAgent(opts: {
+    /** Deadline in ms for this call (default: the client's `createTimeoutMs`). */
+    timeoutMs?: number;
+    /** Sent as Idempotency-Key so a retry after a timeout cannot make a second browser. A random one is used when you leave it out. */
+    idempotencyKey?: string;
     ttl?: string; country?: string; persona?: string; idleTimeout?: string;
     osType?: string; ja3Profile?: string;
     screenResolution?: string; webrtcMode?: string;
@@ -3688,6 +3745,8 @@ export class Client {
     matchExit?: boolean;
     [k: string]: any;
   } = {}): Promise<Record<string, any> & WithCostUsd & BrowserUsageFields> {
+    const { timeoutMs, idempotencyKey, ...launch } = opts;
+    opts = launch;
     const body: Record<string, any> = {};
     const map: Record<string, string> = {
       ttl: "ttl", country: "country", persona: "persona",
@@ -3711,7 +3770,10 @@ export class Client {
       if (Object.keys(map).includes(k)) continue;
       if (v != null) body[k] = v;
     }
-    return this.request("POST", "/v1/agents", { body });
+    return this.request("POST", "/v1/agents", {
+      body, timeoutMs, extraHeaders: { "Idempotency-Key": idempotencyKey || randomKey() },
+      createHint: opts.persona ? `You set persona "${opts.persona}": look for a browser with that persona.` : undefined,
+    });
   }
 
   async getAgent(agentId: string): Promise<Record<string, any> & WithCostUsd & BrowserUsageFields & { credits_charged_usd?: string }> {
@@ -4042,7 +4104,7 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     const started = Date.now();
     for (let i = 0; ; i++) {
       try {
-        const r = await this.request<{ cdp_http?: string }>("GET", `/v1/agents/${encodeURIComponent(agentId)}/cdp`);
+        const r = await this.request<{ cdp_http?: string }>("GET", `/v1/agents/${encodeURIComponent(agentId)}/cdp`, { retries: 0 });
         if (!r || !r.cdp_http) throw new BrowsaError(`Phantom browser ${agentId} answered without a connect address`, { code: "NO_CDP_ADDRESS", status: 200 });
         return r.cdp_http;
       } catch (e: any) {
@@ -4107,8 +4169,14 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
       for (let k = 0; ; k++) {
         try { browser = await connect(await this.cdpUrl(agentId, opts), headers); break; }
         catch (e: any) {
-          if (n === 0 || k + 1 >= (opts.attempts ?? 5) || (e instanceof BrowsaError && e.status && e.status < 500)) throw e;
-          await (opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(Math.min(8000, 500 * 2 ** k));
+          if (n === 0) throw e;
+          const gone = e instanceof BrowsaError && (e.status === 404 || e.code === "AGENT_NOT_RUNNING");
+          if (gone) throw new BrowsaError(`Phantom browser ${agentId} is gone (closed or expired), so it was not reconnected. Open a new browser with createAgent().`, { code: "AGENT_NOT_RUNNING", status: 409 });
+          if (e instanceof BrowsaError && e.status && e.status < 500) throw e;
+          if (k + 1 >= (opts.attempts ?? 5)) {
+            throw new BrowsaError(`Phantom browser ${agentId} is still running but could not be reached after ${k + 1} tries (${e?.message ?? e}). Check your network, then call withReconnect again.`, { code: "BROWSER_UNREACHABLE" });
+          }
+          await (opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(backoffMs(k));
         }
       }
       const dropped = new Promise<"dropped">((res) => browser.on("disconnected", () => res("dropped")));

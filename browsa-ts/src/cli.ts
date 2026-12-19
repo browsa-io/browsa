@@ -26,6 +26,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { Client, BrowsaError, type Job, type Reasoning, type PageAction } from "./index.js";
 import { VERSION } from "./version.js";
+import { runDoctor } from "./doctor.js";
 
 function formatBytes(n: number): string {
   if (n < 1_000) return `${n} B`;
@@ -121,6 +122,10 @@ Extensions (the workspace library; attach with profiles update --extensions):
   browsa extensions list                  List them
   browsa extensions add <chrome-web-store-url | file.zip>   Add one
   browsa extensions delete <id>           Remove it (and from every profile it was on)
+
+Check your setup:
+  browsa doctor [--browser]               Key, API, credits, free slots; --browser also opens one browser, checks
+                                          the connection and closes it (costs a few credits). Exit 1 on any FAIL.
 
 Global flags:
   --json                  Print raw JSON envelopes (pipe to jq)
@@ -232,6 +237,13 @@ async function main() {
   if (cmd === "health") {
     const r = await fetch(`${baseUrl || "https://browsa.io"}/v1/health`);
     return out(await r.json(), json);
+  }
+
+  if (cmd === "doctor") {
+    const r = await runDoctor({ apiKey, baseUrl, browser: !!args.flags.browser });
+    console.log(r.lines.join("\n"));
+    process.exitCode = r.failed ? 1 : 0;
+    return;
   }
 
   if (!apiKey) {

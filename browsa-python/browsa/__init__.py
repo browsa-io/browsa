@@ -48,6 +48,7 @@ from .errors import (
     HeldByHumanError,
     PROFILE_ERROR_CODES,
     TimeoutError,
+    CreateTimeoutError,
 )
 from . import webhooks
 
@@ -119,6 +120,7 @@ __all__ = [
     "InvalidIDError",
     "NotFoundError",
     "TimeoutError",
+    "CreateTimeoutError",
     "webhooks",
     "__version__",
 ]

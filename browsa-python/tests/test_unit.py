@@ -1155,3 +1155,11 @@ def test_scrape_and_extract_send_page_ready_waits():
     assert c._t.calls[1][2] == {"url": "https://x", "prompt": "title", "wait_until": "load"}
     c.scrape("https://x")
     assert c._t.calls[2][2] == {"url": "https://x"}
+
+
+def test_scrape_sends_proxy_network_none():
+    from browsa import Client
+    c = Client(api_key="agt_live_test")
+    c._t = _RecordingTransport({"url": "https://x"})
+    c.scrape("https://x", proxy={"network": "none"})
+    assert c._t.calls[0][2]["proxy"] == {"network": "none"}

@@ -2,7 +2,7 @@
 // on the installed browsa SDK having a method for each route.
 
 import { BrowsaError } from "browsa";
-import { API_KEY, BASE_URL, USER_AGENT } from "./config.js";
+import { API_KEY, BASE_URL, USER_AGENT, numEnv } from "./config.js";
 import { fetchRetry } from "./retry.js";
 
 export { BrowsaError };
@@ -62,4 +62,27 @@ export async function apiPatch(path: string, payload: unknown, timeoutMs = 30_00
 export async function apiDelete(path: string, timeoutMs = 30_000): Promise<any> {
   return parse(await fetchRetry(`${BASE_URL}${path}`,
     () => ({ method: "DELETE", headers: headers(false), signal: AbortSignal.timeout(timeoutMs) }), { idempotent: true }));
+}
+
+/** The deadline of a create call, in ms (BROWSA_MCP_CREATE_TIMEOUT_MS; a call can pass its own). */
+export const CREATE_TIMEOUT_MS = numEnv("BROWSA_MCP_CREATE_TIMEOUT_MS", 120_000, 1_000, 600_000) as number;
+
+/**
+ * A POST that creates a browser. It carries an Idempotency-Key, so a timed-out or
+ * dropped call is sent again with the same key (the server then returns the first
+ * browser instead of making a second one). With no answer after the repeats it
+ * throws CREATE_TIMEOUT: the browser may exist.
+ */
+export async function apiCreate(path: string, payload: unknown, timeoutMs = CREATE_TIMEOUT_MS, hint?: string): Promise<any> {
+  const key = crypto.randomUUID();
+  try {
+    return await parse(await fetchRetry(`${BASE_URL}${path}`, () => ({
+      method: "POST", headers: { ...headers(true), "Idempotency-Key": key }, body: JSON.stringify(payload ?? {}), signal: AbortSignal.timeout(timeoutMs),
+    }), { idempotent: false, keyed: true }));
+  } catch (e) {
+    if (e instanceof BrowsaError) throw e;
+    throw new BrowsaError(
+      `the create call got no answer in ${Math.round(timeoutMs / 1000)}s after retrying with the same key, and the browser may have been created anyway (and charged)` +
+      (hint ? `; ${hint}` : ""), { code: "CREATE_TIMEOUT" });
+  }
 }

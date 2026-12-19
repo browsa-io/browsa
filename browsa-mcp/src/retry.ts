@@ -6,13 +6,15 @@
 //                            result poll), and only when the answer is not the
 //                            API's own error (a JSON body with a code) or it
 //                            carries Retry-After
-//   no answer (network)      only calls that change nothing
+//   no answer (timeout,      calls that change nothing, and a create POST that carries an
+//   reset connection)        Idempotency-Key (sent again with the same key)
+//   409 IDEMPOTENCY_CONFLICT a keyed create whose first try is still running: waited out
 //
-// A POST that may have been carried out is never sent twice.
+// Never more than 2 repeats. A POST without a key that may have been carried out is never sent twice.
 
 import { numEnv } from "./config.js";
 
-export const RETRIES = numEnv("BROWSA_MCP_RETRIES", 2, 0, 5) as number;
+export const RETRIES = numEnv("BROWSA_MCP_RETRIES", 2, 0, 2) as number;
 const BASE_MS = numEnv("BROWSA_MCP_RETRY_BASE_MS", 500, 1, 10_000) as number;
 const CAP_MS = 8_000;
 /** A Retry-After longer than this is not waited out: the caller gets the answer. */
@@ -37,6 +39,8 @@ export function retryAfterMs(value: string | null | undefined, now = Date.now())
 export interface RetryOpts {
   /** The call changes nothing when repeated (GET, DELETE, a poll). */
   idempotent: boolean;
+  /** A create POST sent with an Idempotency-Key: the server answers a repeat with the first result. */
+  keyed?: boolean;
   retries?: number;
   /** Tells whether a 5xx body is the API's own answer (then it is not retried). */
   isApiAnswer?: (body: any) => boolean;
@@ -57,20 +61,23 @@ export async function fetchRetry(url: string, init: () => RequestInit, opts: Ret
     try {
       resp = await fetch(url, init());
     } catch (e) {
-      // a timeout already took the caller's whole budget: do not wait it out again
-      if (!opts.idempotent || attempt >= max || (e as Error)?.name === "TimeoutError") throw e;
+      if (!(opts.idempotent || opts.keyed) || attempt >= max) throw e;
       await sleep(backoffMs(attempt));
       continue;
     }
     if (attempt >= max) return resp;
     const after = retryAfterMs(resp.headers.get("retry-after"));
     let again = resp.status === 429;
+    let conflict = false;
+    if (!again && opts.keyed && resp.status === 409) {
+      conflict = again = ((await resp.clone().json().catch(() => null)) as any)?.code === "IDEMPOTENCY_CONFLICT";
+    }
     if (!again && resp.status >= 500 && opts.idempotent) {
       again = after !== null || !isApi(await resp.clone().json().catch(() => null));
     }
     if (!again) return resp;
     if (after !== null && after > MAX_RETRY_AFTER_MS) return resp;
     await resp.body?.cancel().catch(() => {});
-    await sleep(after ?? backoffMs(attempt));
+    await sleep(after ?? (conflict ? 2_000 * (attempt + 1) : backoffMs(attempt)));
   }
 }

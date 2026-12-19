@@ -317,6 +317,22 @@ It does not reconnect a browser that was stopped, expired or ran out of credits:
 
 Measured on 2026-12-12 against production (`sdks/examples/reconnect-live`): attach about 1 s, recovery after a cut connection about 2.5 s.
 
+## Timeouts and retries
+
+Every call has a deadline: 30 seconds by default (`new Client({ timeoutMs })`). Calls that create a browser can have their own: `new Client({ createTimeoutMs: 60_000 })`, or `createAgent({ timeoutMs })` for one call.
+
+GET and DELETE calls are repeated up to 2 times after a timeout, a reset connection, a 429 or a gateway 502/503/504, waiting a random time that grows (up to 8 seconds). Set `retries: 0` on the client to turn that off. The API's own errors (a JSON body with a `code`) are never repeated.
+
+`createAgent` sends an `Idempotency-Key` (yours in `idempotencyKey`, or a random one). If the create call gets no answer, it is sent again with the same key, so the server returns the first browser instead of making a second one. If there is still no answer, you get a `TimeoutError` with `code` `CREATE_TIMEOUT`: the browser may exist anyway. List your browsers (`client.listIdentities()` or `browsa browser list`) and stop any you did not get an id for. Other POST calls are never repeated.
+
+For a raw CDP connection that survives a cut, use `client.withReconnect(id, fn)` (see above). It gives up with `AGENT_NOT_RUNNING` when the browser is gone (closed or expired), and with `BROWSER_UNREACHABLE` when it is still running but cannot be reached after `attempts` tries.
+
+## Doctor
+
+`browsa doctor` checks your setup and prints one line per check, `OK` or `FAIL` with what to do. It checks that the key is set and well formed (only its last 4 characters are shown), that the API answers (with the time it took), that the key is accepted, that you have credits and that a browser slot is free. It exits with 1 if anything failed.
+
+`browsa doctor --browser` also opens one browser, checks the connection to it and closes it by its id. That costs a few credits, so it only runs when you ask.
+
 ## Computer actions, PDF and HAR
 
 New in 0.17.0.
@@ -346,7 +362,7 @@ Actions: `screenshot`, `mouse_move`, `left_click`, `right_click`, `double_click`
 
 ### Exit address (0.19.0)
 
-On scrape, recipes, `auto` and tasks, a request with no `proxy` uses the automatic exit: it starts on Browsa's own address and moves to residential only when the site refuses it. `proxy: { network: "none" }` keeps Browsa's own address only and never uses residential.
+On scrape, recipes, `auto` and tasks, a request with no `proxy` uses the automatic exit: it starts on Browsa's own address and moves to residential only when the site refuses it. `proxy: { network: "none" }` (also on `scrape()`) keeps Browsa's own address only and never uses residential.
 
 ### File upload and `space` (0.18.0)
 

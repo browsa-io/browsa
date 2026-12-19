@@ -2,6 +2,14 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.20.0 (npm `browsa`, PyPI `browsa` and `@browsa/mcp`), 2026-12-19
+
+- Deadlines: every HTTP call has a deadline, and create calls have their own (`timeoutMs` and `createTimeoutMs` in npm `browsa`; `timeout` and `create_timeout` in PyPI `browsa`; `BROWSA_MCP_CREATE_TIMEOUT_MS` in `@browsa/mcp`). GET and DELETE are repeated after a timeout, a reset, 429 or a gateway error (at most 2 times, jittered wait).
+- Safe retry of browser creation: `createAgent` / `create_agent` / `open` send an `Idempotency-Key` and repeat a create that got no answer with the same key. With still no answer the error is `CREATE_TIMEOUT` (the browser may exist: list your browsers).
+- `withReconnect` / `with_reconnect` tell a browser that is gone (`AGENT_NOT_RUNNING`) from one that is unreachable (`BROWSER_UNREACHABLE`).
+- `doctor` command: `browsa doctor` and `browsa-mcp --doctor` print one OK or FAIL line per check, each with its fix: key present and well formed (only the last 4 characters shown), API reachable and its latency, key valid, credits above zero, free browser slots. `--browser` also creates one browser, checks the CDP handshake and closes it. Exit code 1 on any FAIL. PyPI `browsa` has no command line, so no doctor there.
+- `"none"` as a proxy network on scrape: typed in npm `browsa`, documented in PyPI `browsa`, and accepted by the `@browsa/mcp` `fetch_page` tool.
+
 ## 0.19.0 (npm `browsa` and PyPI `browsa`, `@browsa/mcp`), 2026-12-18
 
 - `@browsa/mcp` (new tool group `upload`, off by default): the tool `upload` puts local files into a file input of the page (`files` as paths, at most 10 and 25 MB in all; `id` or `role` + `name`, `tab`), as multipart on `POST /v1/agents/{id}/act`, as the SDKs' `upload` does.

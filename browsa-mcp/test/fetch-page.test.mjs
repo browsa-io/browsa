@@ -29,7 +29,7 @@ describe("fetch_page", () => {
   test("listed with the wait inputs, annotated, no em dash", async () => {
     const t = (await mcp.tools()).find((x) => x.name === "fetch_page");
     assert.deepEqual(t.inputSchema.required, ["url"]);
-    assert.deepEqual(Object.keys(t.inputSchema.properties), ["url", "format", "wait_ms", "wait_until", "wait_for", "wait_for_response", "profile", "max_chars"]);
+    assert.deepEqual(Object.keys(t.inputSchema.properties), ["url", "format", "wait_ms", "wait_until", "wait_for", "wait_for_response", "proxy", "profile", "max_chars"]);
     assert.deepEqual(t.inputSchema.properties.wait_until.enum, ["fixed", "load", "stable", "networkidle"]);
     assert.match(t.description, /untrusted/);
     assert.match(t.description, /missing after a normal fetch/);
@@ -54,6 +54,13 @@ describe("fetch_page", () => {
       wait_for: "#results", wait_for_response: { url_contains: "/api/search", status: 200 },
     });
     assert.match(r.text, /plain words$/);
+  });
+
+  test("proxy none reaches the request body and is in the schema", async () => {
+    const t = (await mcp.tools()).find((x) => x.name === "fetch_page");
+    assert.match(t.inputSchema.properties.proxy.description, /none/);
+    await mcp.call("fetch_page", { url: "https://shop.example/", proxy: { network: "none" } });
+    assert.deepEqual(api.last("/v1/quick/scrape").body.proxy, { network: "none" });
   });
 
   test("ready is shown, and a deadline hit says what to try", async () => {

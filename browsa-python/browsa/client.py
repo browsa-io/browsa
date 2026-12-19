@@ -47,6 +47,23 @@ DEFAULT_BASE_URL = "https://browsa.io"
 DEFAULT_CDP_BASE_URL = "https://cdp.browsa.io"
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_POLL_INTERVAL = 2.0  # seconds between job-status polls
+MAX_RETRIES = 2
+MAX_RETRY_AFTER_S = 30.0
+
+
+def backoff_s(attempt: int, base: float = 0.5, rnd: Any = random.random) -> float:
+    """Full jitter: a random wait up to base * 2^attempt, at most 8 s."""
+    return rnd() * min(8.0, base * 2 ** attempt)
+
+
+def create_timeout_error(path: str, seconds: float, tries: int, hint: Optional[str] = None) -> "errors.CreateTimeoutError":
+    """The create call got no answer: the server may have made the browser."""
+    return errors.CreateTimeoutError(
+        f"The create call ({path}) got no answer in {seconds:g}s after {tries} {'try' if tries == 1 else 'tries'}, "
+        "and the browser may have been created anyway (and charged). Before you try again, list your browsers "
+        "(client.list_identities(), or 'browsa browser list') and stop any you did not get an id for."
+        + (f" {hint}" if hint else "")
+        + " To allow more time, pass timeout= on this call or create_timeout= on the client.")
 USER_AGENT = f"browsa-python/{__version__}"
 
 
@@ -71,13 +88,53 @@ class _Transport:
     """Internal sync HTTP transport. Splits request → response → error parsing
     so the same logic can be reused by AsyncClient via run_in_executor."""
 
-    def __init__(self, api_key: str, base_url: str, timeout: float, user_agent_suffix: Optional[str] = None) -> None:
+    def __init__(self, api_key: str, base_url: str, timeout: float, user_agent_suffix: Optional[str] = None,
+                 create_timeout: Optional[float] = None, retries: int = MAX_RETRIES,
+                 sleep: Any = time.sleep) -> None:
+        self.create_timeout = create_timeout
+        self.retries = max(0, min(MAX_RETRIES, retries))
+        self.sleep = sleep
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.user_agent = user_agent(user_agent_suffix)
 
-    def request(
+    def request(self, method: str, path: str, *, timeout: Optional[float] = None,
+                extra_headers: Optional[dict] = None, retries: Optional[int] = None,
+                hint: Optional[str] = None, **kw: Any) -> Any:
+        """One call with a deadline. GET and DELETE are repeated after a timeout,
+        a reset connection, a 429 or a gateway 502/503/504 (at most 2 repeats,
+        jittered backoff). A POST with an Idempotency-Key is repeated with the same
+        key; any other POST is sent once. A create that gets no answer raises
+        CreateTimeoutError: the browser may exist."""
+        m = method.upper()
+        keyed = m == "POST" and bool((extra_headers or {}).get("Idempotency-Key"))
+        safe = m in ("GET", "DELETE")
+        limit = min(self.retries, MAX_RETRIES if retries is None else retries) if (safe or keyed) else 0
+        if keyed and timeout is None and self.create_timeout is not None:
+            timeout = self.create_timeout
+        for attempt in range(limit + 1):
+            try:
+                return self._send(method, path, timeout=timeout, extra_headers=extra_headers, **kw)
+            except errors.BrowsaError as e:
+                no_answer = isinstance(e, errors.TimeoutError) or (e.status is None and e.code is None)
+                again = attempt < limit and (
+                    no_answer
+                    or (isinstance(e, errors.RateLimitError))
+                    or (safe and e.status in (502, 503, 504) and e.code is None)
+                    or (keyed and e.status == 409 and e.code == "IDEMPOTENCY_CONFLICT"))
+                after = getattr(e, "retry_after", None)
+                if again and after is not None and after > MAX_RETRY_AFTER_S:
+                    again = False
+                if again:
+                    # a conflict means the first try is still being carried out: give it time
+                    self.sleep(after if after is not None else 2.0 * (attempt + 1) if e.status == 409 else backoff_s(attempt))
+                    continue
+                if keyed and no_answer:
+                    raise create_timeout_error(path, timeout if timeout is not None else self.timeout, attempt + 1, hint) from e
+                raise
+
+    def _send(
         self,
         method: str,
         path: str,
@@ -211,6 +268,17 @@ def _not_running(agent_id: str, agent: dict) -> errors.BrowsaError:
         code="AGENT_NOT_RUNNING", status=409,
         body={"status": agent.get("status"), "stop_reason": agent.get("stop_reason")},
     )
+
+
+def _connect_failed(agent_id: str, k: int, e: Exception) -> errors.BrowsaError:
+    """After a drop, the connect itself kept failing: the browser is gone, or still running but unreachable."""
+    if isinstance(e, errors.BrowsaError) and (e.status == 404 or e.code == "AGENT_NOT_RUNNING"):
+        return errors.APIError(
+            f"Phantom browser {agent_id} is gone (closed or expired), so it was not reconnected. "
+            "Open a new browser with create_agent().", code="AGENT_NOT_RUNNING", status=409)
+    return errors.BrowsaError(
+        f"Phantom browser {agent_id} is still running but could not be reached after {k} tries ({e}). "
+        "Check your network, then call with_reconnect again.", code="BROWSER_UNREACHABLE")
 
 
 def _reconnect_limit(agent_id: str, n: int, max_reconnects: int) -> errors.BrowsaError:
@@ -660,10 +728,18 @@ class Client:
         base_url: Optional[str] = None,
         timeout: float = DEFAULT_TIMEOUT,
         user_agent_suffix: Optional[str] = None,
+        create_timeout: Optional[float] = None,
+        retries: int = MAX_RETRIES,
+        sleep: Any = time.sleep,
     ) -> None:
+        """``timeout``: the deadline in seconds for every call (default 30).
+        ``create_timeout``: the deadline for calls that create a browser
+        (default: ``timeout``). ``retries``: repeats for GET and DELETE and for
+        creates sent with an Idempotency-Key (default 2, at most 2; 0 for none).
+        ``sleep``: replaces the wait between repeats (for tests)."""
         api_key = resolve_api_key(api_key)
         base_url = base_url or os.environ.get("BROWSA_BASE_URL") or DEFAULT_BASE_URL
-        self._t = _Transport(api_key, base_url, timeout, user_agent_suffix)
+        self._t = _Transport(api_key, base_url, timeout, user_agent_suffix, create_timeout, retries, sleep)
         #: Robots: saved browser jobs (create, list, get, update, delete, run, pause, resume).
         self.robots = Robots(self._t)
         #: One run of a robot (get, wait, export).
@@ -1612,6 +1688,8 @@ class Client:
                     ProfileError PROFILE_IN_USE (409, nothing charged); retry
                     when that run ends.
             **opts: country, wait_ms, screenshot, etc. — see API docs.
+                    ``proxy={"network": "none"}`` keeps Browsa's own address
+                    only and never uses residential.
 
         With ``formats=["pdf"]`` the answer keeps the API's base64 ``pdf``
         and adds ``pdf_bytes``: the decoded file as ``bytes`` (at most 20 MB;
@@ -1712,8 +1790,16 @@ class Client:
                      captcha: Optional[str] = None,
                      engine: Optional[str] = None,
                      match_exit: Optional[bool] = None,
+                     timeout: Optional[float] = None,
+                     idempotency_key: Optional[str] = None,
                      **opts: Any) -> dict:
         """POST /v1/agents — provision an agent.
+
+        timeout: the deadline in seconds for this call (default: the client's
+        ``create_timeout``). idempotency_key: sent as the Idempotency-Key, so
+        a repeat after a timeout cannot make a second browser (a random one is
+        used when you leave it out). With no answer after the repeats you get
+        ``CreateTimeoutError``: the browser may exist; list your browsers.
 
         match_exit: True keeps the timezone and languages automatic, so they
         follow the exit at every launch. Together with a pinned ``timezone``
@@ -1785,7 +1871,10 @@ class Client:
         }.items():
             if v is not None: body[k] = v
         body.update(opts)
-        return self._t.request("POST", "/v1/agents", body=body)
+        return self._t.request(
+            "POST", "/v1/agents", body=body, timeout=timeout,
+            extra_headers={"Idempotency-Key": idempotency_key or str(uuid.uuid4())},
+            hint=f'You set persona "{persona}": look for a browser with that persona.' if persona else None)
 
     def extend_agent(self, agent_id: str, *, by: Optional[str] = None,
                      until: Optional[str] = None, until_stopped: bool = False) -> dict:
@@ -2182,7 +2271,7 @@ class Client:
         i = 0
         while True:
             try:
-                r = self._t.request("GET", f"/v1/agents/{_q(agent_id)}/cdp")
+                r = self._t.request("GET", f"/v1/agents/{_q(agent_id)}/cdp", retries=0)
             except errors.BrowsaError as e:
                 if not _cdp_retryable(e) or i + 1 >= attempts or time.monotonic() - started > 30:
                     raise
@@ -2260,9 +2349,14 @@ class Client:
                     break
                 except Exception as e:
                     k += 1
-                    if n == 0 or k >= attempts or (isinstance(e, errors.BrowsaError) and e.status and e.status < 500):
+                    if n == 0:
                         raise
-                    sleep(min(8.0, 0.5 * 2 ** (k - 1)))
+                    gone = isinstance(e, errors.BrowsaError) and (e.status == 404 or e.code == "AGENT_NOT_RUNNING")
+                    if gone or k >= attempts:
+                        raise _connect_failed(agent_id, k, e) from e
+                    if isinstance(e, errors.BrowsaError) and e.status and e.status < 500:
+                        raise
+                    sleep(backoff_s(k - 1))
             try:
                 result = fn(browser)
             except Exception:
@@ -2906,8 +3000,12 @@ class AsyncClient:
         base_url: Optional[str] = None,
         timeout: float = DEFAULT_TIMEOUT,
         user_agent_suffix: Optional[str] = None,
+        create_timeout: Optional[float] = None,
+        retries: int = MAX_RETRIES,
+        sleep: Any = time.sleep,
     ) -> None:
-        self._sync = Client(api_key, base_url=base_url, timeout=timeout, user_agent_suffix=user_agent_suffix)
+        self._sync = Client(api_key, base_url=base_url, timeout=timeout, user_agent_suffix=user_agent_suffix,
+                            create_timeout=create_timeout, retries=retries, sleep=sleep)
         #: Same methods as Client.robots, awaitable.
         self.robots: Any = _AsyncWrap(self._sync.robots)
         #: Same methods as Client.robot_runs, awaitable.
@@ -3207,9 +3305,14 @@ class AsyncClient:
                     break
                 except Exception as e:
                     k += 1
-                    if n == 0 or k >= attempts or (isinstance(e, errors.BrowsaError) and e.status and e.status < 500):
+                    if n == 0:
                         raise
-                    await asyncio.sleep(0 if sleep is not None else min(8.0, 0.5 * 2 ** (k - 1)))
+                    gone = isinstance(e, errors.BrowsaError) and (e.status == 404 or e.code == "AGENT_NOT_RUNNING")
+                    if gone or k >= attempts:
+                        raise _connect_failed(agent_id, k, e) from e
+                    if isinstance(e, errors.BrowsaError) and e.status and e.status < 500:
+                        raise
+                    await asyncio.sleep(0 if sleep is not None else backoff_s(k - 1))
             dropped: asyncio.Future = asyncio.get_running_loop().create_future()
             browser.on("disconnected", lambda *_: dropped.done() or dropped.set_result(True))
             task = asyncio.ensure_future(fn(browser))

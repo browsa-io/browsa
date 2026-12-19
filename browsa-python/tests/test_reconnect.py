@@ -300,3 +300,36 @@ def test_missing_playwright_is_plain(fake, monkeypatch):
         pass
     with pytest.raises(ImportError, match="pip install playwright"):
         fake([OK]).client().connect_playwright("agt_1")
+
+
+def test_with_reconnect_gone_and_unreachable_are_told_apart(fake):
+    f = fake([(200, {"cdp_http": CDP})])
+    c = f.client()
+    n = {"v": 0}
+
+    class B:
+        def __init__(self): self.dropped = False
+        def is_connected(self): return False
+        def close(self): pass
+
+    def connector_gone(url, headers):
+        n["v"] += 1
+        if n["v"] == 2:
+            raise errors.APIError("x", code="AGENT_NOT_RUNNING", status=409)
+        return B()
+
+    with pytest.raises(errors.BrowsaError) as ei:
+        c.with_reconnect("agt_1", lambda b: (_ for _ in ()).throw(RuntimeError("closed")), connector=connector_gone, sleep=lambda s: None)
+    assert ei.value.code == "AGENT_NOT_RUNNING" and "is gone (closed or expired)" in str(ei.value)
+
+    n["v"] = 0
+
+    def connector_down(url, headers):
+        n["v"] += 1
+        if n["v"] > 1:
+            raise OSError("connect ECONNREFUSED")
+        return B()
+
+    with pytest.raises(errors.BrowsaError) as ei:
+        c.with_reconnect("agt_1", lambda b: (_ for _ in ()).throw(RuntimeError("closed")), connector=connector_down, sleep=lambda s: None, attempts=3)
+    assert ei.value.code == "BROWSER_UNREACHABLE" and "could not be reached after 3 tries" in str(ei.value)
