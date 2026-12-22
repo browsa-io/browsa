@@ -35,7 +35,7 @@ func main() {
 		return def
 	}
 	r := call("createTask", map[string]any{"waitSeconds": 25, "task": map[string]any{
-		"type": "AntiTurnstileTaskProxyLess", "websiteURL": arg(1, "https://example.com/login"), "websiteKey": arg(2, "0x4AAAAAAA...")}})
+		"type": "AntiTurnstileTaskProxyLess", "websiteURL": arg(1, "https://demo.turnstile.workers.dev/"), "websiteKey": arg(2, "1x00000000000000000000AA")}})
 	for r["status"] != "ready" { // each call is held until the task ends, so no sleep
 		r = call("getTaskResult", map[string]any{"taskId": r["taskId"], "waitSeconds": 25})
 	}

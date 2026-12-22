@@ -55,9 +55,10 @@ export class CaptchaTimeoutError extends CaptchaError {
 export type RecognitionTaskType = "ImageToTextTask" | "ReCaptchaV2Classification" | "AwsWafClassification" | "VisionEngine" | "GeeTestSlide"
   | "RotateTask" | "ClickOrderTask" | "AltchaTask"
   | "TextCaptchaTask" | "BoundingBoxTask" | "DrawAroundTask" | "DragDropTask"
-  // GET /types says which types are live now (31 of 34 on 2026-11-22, hCaptcha and the audio challenge among them)
+  // GET /types says which types are live now (34 live on 2026-12-22; ArCaptchaTask is in the list but off)
   | "GeeTestGridTask" | "GeeTestIconTask" | "GeeTestNineTask" | "GeeTestShapeTask" | "SliderGapTask"
-  | "TileSwapTask" | "JigsawTask" | "MtCaptchaTask" | "CyberSiaraTask" | "AudioTask" | "HCaptchaTask";
+  | "TileSwapTask" | "JigsawTask" | "MtCaptchaTask" | "CyberSiaraTask" | "AudioTask" | "HCaptchaTask"
+  | "LeminTask" | "ArCaptchaTask";   // LeminTask is live; ArCaptchaTask is off (1 of 4 accepted)
 export type TokenTaskType =
   | "ReCaptchaV2TaskProxyLess" | "ReCaptchaV2Task"
   | "ReCaptchaV2EnterpriseTaskProxyLess" | "ReCaptchaV2EnterpriseTask"
@@ -74,6 +75,7 @@ export const CAPTCHA_TASK_TYPES: CaptchaTaskType[] = [
   "TextCaptchaTask", "BoundingBoxTask", "DrawAroundTask", "DragDropTask",
   "GeeTestGridTask", "GeeTestIconTask", "GeeTestNineTask", "GeeTestShapeTask", "SliderGapTask",
   "TileSwapTask", "JigsawTask", "MtCaptchaTask", "CyberSiaraTask", "AudioTask", "HCaptchaTask",
+  "LeminTask", "ArCaptchaTask",
   "ReCaptchaV2TaskProxyLess", "ReCaptchaV2Task", "ReCaptchaV2EnterpriseTaskProxyLess", "ReCaptchaV2EnterpriseTask",
   "ReCaptchaV3TaskProxyLess", "ReCaptchaV3Task", "ReCaptchaV3EnterpriseTaskProxyLess", "ReCaptchaV3EnterpriseTask",
   "AntiTurnstileTaskProxyLess", "AntiTurnstileTask", "AntiCloudflareTask",

@@ -22,8 +22,8 @@ var r = await Call("createTask", new() {
     ["waitSeconds"] = 25,
     ["task"] = new {
         type = "AntiTurnstileTaskProxyLess",
-        websiteURL = args.ElementAtOrDefault(0) ?? "https://example.com/login",
-        websiteKey = args.ElementAtOrDefault(1) ?? "0x4AAAAAAA...",
+        websiteURL = args.ElementAtOrDefault(0) ?? "https://demo.turnstile.workers.dev/",
+        websiteKey = args.ElementAtOrDefault(1) ?? "1x00000000000000000000AA",
     },
 });
 while (r.GetProperty("status").GetString() != "ready")   // each call is held until the task ends, so no sleep

@@ -13,8 +13,8 @@ end
 
 r = call("createTask", waitSeconds: 25, task: {
   type: "AntiTurnstileTaskProxyLess",
-  websiteURL: ARGV[0] || "https://example.com/login",
-  websiteKey: ARGV[1] || "0x4AAAAAAA...",
+  websiteURL: ARGV[0] || "https://demo.turnstile.workers.dev/",
+  websiteKey: ARGV[1] || "1x00000000000000000000AA",
 })
 r = call("getTaskResult", taskId: r["taskId"], waitSeconds: 25) until r["status"] == "ready"   # each call is held until the task ends, so no sleep
 puts "#{r["solution"]["token"]} #{r["cost"].to_json} #{r["solveSeconds"]}"

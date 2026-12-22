@@ -2,6 +2,12 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.20.1 (npm `browsa`, PyPI `browsa` and `@browsa/mcp`), 2026-12-22
+
+- Captcha API task types: `LeminTask` (Lemin fit-the-piece, picture in, answer out) is live. In a measured run through the live API the widget accepted 15 of 16 answers, the median call took 3.5 s, and an answered call costs 0.01 credits. `ArCaptchaTask` is in the type lists of npm `browsa` and PyPI `browsa` but is off on the API: it missed the bar (1 of 4 accepted), so the API answers `ERROR_TASK_NOT_SUPPORTED` (not charged) until it passes. `GET /types` says which types are live now (34 today). The `@browsa/mcp` bundled catalogue is refreshed and marks `ArCaptchaTask` as off.
+- Samples: the captcha examples (`examples/captcha-http` in Go, Java, C#, PHP and Ruby, and their README) use a Turnstile test page and key that work, `https://demo.turnstile.workers.dev/` and `1x00000000000000000000AA`. The packages do not change for this.
+- No other behaviour change.
+
 ## 0.20.0 (npm `browsa`, PyPI `browsa` and `@browsa/mcp`), 2026-12-19
 
 - Deadlines: every HTTP call has a deadline, and create calls have their own (`timeoutMs` and `createTimeoutMs` in npm `browsa`; `timeout` and `create_timeout` in PyPI `browsa`; `BROWSA_MCP_CREATE_TIMEOUT_MS` in `@browsa/mcp`). GET and DELETE are repeated after a timeout, a reset, 429 or a gateway error (at most 2 times, jittered wait).

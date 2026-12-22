@@ -1,5 +1,5 @@
 {
- "asOf": "2026-11-22",
+ "asOf": "2026-12-22",
  "service": "https://captcha.browsa.io",
  "types": [
   {
@@ -105,8 +105,7 @@
    "title": "ALTCHA proof of work",
    "kind": "recognition",
    "family": "altcha",
-   "status": "off",
-   "offReason": "switched off until a measured run passes",
+   "status": "live",
    "required": [
     "challenge"
    ],
@@ -352,6 +351,46 @@
    "credits": 0.01
   },
   {
+   "type": "LeminTask",
+   "title": "Lemin fit-the-piece",
+   "kind": "recognition",
+   "family": "lemin",
+   "status": "live",
+   "required": [
+    "image",
+    "piece"
+   ],
+   "oneOf": [],
+   "optional": [
+    "websiteURL"
+   ],
+   "proxy": "none",
+   "credits": 0.01
+  },
+  {
+   "type": "ArCaptchaTask",
+   "title": "ARCaptcha picture grid",
+   "kind": "recognition",
+   "family": "arcaptcha",
+   "status": "off",
+   "required": [
+    "question"
+   ],
+   "oneOf": [
+    [
+     "image",
+     "images"
+    ]
+   ],
+   "optional": [
+    "tileBoxes",
+    "websiteURL"
+   ],
+   "proxy": "none",
+   "credits": 0.01,
+   "offReason": "switched off until a measured run passes"
+  },
+  {
    "type": "HCaptchaTask",
    "title": "hCaptcha challenge (picture in, actions out)",
    "kind": "recognition",
@@ -409,8 +448,7 @@
    "title": "Line drawn around an object",
    "kind": "recognition",
    "family": "draw_around",
-   "status": "off",
-   "offReason": "switched off until a measured run passes",
+   "status": "live",
    "required": [
     "body",
     "comment"

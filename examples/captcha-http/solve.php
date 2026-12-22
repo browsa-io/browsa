@@ -16,8 +16,8 @@ function call(string $method, array $body): array {
 
 $r = call("createTask", ["waitSeconds" => 25, "task" => [
     "type" => "AntiTurnstileTaskProxyLess",
-    "websiteURL" => $argv[1] ?? "https://example.com/login",
-    "websiteKey" => $argv[2] ?? "0x4AAAAAAA...",
+    "websiteURL" => $argv[1] ?? "https://demo.turnstile.workers.dev/",
+    "websiteKey" => $argv[2] ?? "1x00000000000000000000AA",
 ]]);
 while ($r["status"] !== "ready") {   // each call is held until the task ends, so no sleep
     $r = call("getTaskResult", ["taskId" => $r["taskId"], "waitSeconds" => 25]);
