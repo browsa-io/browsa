@@ -179,6 +179,7 @@ type BrowserState = {
   title: string;
   handoff?: Handoff;
   recording?: Recording;
+  profile?: string; // saved profile this browser was opened from: close ends its session
 };
 
 const browsers = new Map<string, BrowserState>();
@@ -345,14 +346,18 @@ function handoffLine(b: BrowserState, r: any): string {
 async function open(args: Record<string, any>): Promise<string> {
   if (args.where && args.where !== "cloud") throw new ToolError("error: only cloud browsers for now\nnext: call open without where");
   const body: Record<string, unknown> = { ttl: args.ttl || "10m" };
-  const country = args.country ?? DEFAULT_COUNTRY;
+  // A saved profile keeps the location and proxy it was made with; its session route takes the lifetime and a country.
+  if (args.profile && args.proxy) throw new ToolError("error: a saved profile keeps its own proxy\nnext: call open without proxy, or change it with update_profile");
+  const country = args.profile ? args.country : args.country ?? DEFAULT_COUNTRY;
   if (country) body.country = country;
-  if (args.profile) body.agent_id = args.profile;
   if (args.proxy) body.proxy = args.proxy;
   if (args.idle_timeout) body.idle_timeout = args.idle_timeout;
-  const a = await apiCreate("/v1/agents", body, undefined, args.profile ? `you opened profile ${args.profile}` : undefined);
+  const a = args.profile
+    ? await apiCreate(`/v1/profiles/${encodeURIComponent(String(args.profile))}/sessions`, body, undefined, `you opened profile ${args.profile}`)
+    : await apiCreate("/v1/agents", body);
   const id = String(a.id);
   const b = stateOf(id);
+  if (args.profile) b.profile = String(args.profile);
   lastBrowser = id;
   const egress = args.proxy?.network ? `Browsa ${args.proxy.network} proxy` : args.proxy ? "your proxy" : "Browsa's address";
   // No credit number here: the create answer's figure is not what the browser ends up costing
@@ -698,7 +703,8 @@ async function close(args: Record<string, any>): Promise<string> {
   const b = browserOf(args);
   const dropped = b.recording ? " (the unsaved recording was dropped)" : "";
   try {
-    await apiDelete(`/v1/agents/${encodeURIComponent(b.id)}`);
+    // A profile's session ends on its own route so the profile is saved.
+    await apiDelete(b.profile ? `/v1/profiles/${encodeURIComponent(b.profile)}/sessions` : `/v1/agents/${encodeURIComponent(b.id)}`);
   } catch (e) {
     if (!(e instanceof BrowsaError && (e.status === 404 || e.code === "AGENT_NOT_RUNNING"))) throw e;
   }

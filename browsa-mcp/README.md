@@ -132,11 +132,11 @@ Then ask: *"Open books.toscrape.com and list the first five titles with their pr
 
 ## Tools
 
-Ten tools are on by default. Their definitions are about 1.94k tokens in total. Every tool carries MCP annotations (a title, `readOnlyHint`, `destructiveHint`), so a client can tell a read from an action before it asks you: see [Annotations](#annotations).
+Ten tools are on by default. Their definitions are about 1.95k tokens in total. Every tool carries MCP annotations (a title, `readOnlyHint`, `destructiveHint`), so a client can tell a read from an action before it asks you: see [Annotations](#annotations).
 
 | Tool | What it does |
 |---|---|
-| `open` | Opens a cloud browser and goes to `url`. Returns the browser id, a live view link and the first view. Options: `country`, `profile` (a saved profile), `proxy`, `ttl` (default 10m). |
+| `open` | Opens a cloud browser and goes to `url`. Returns the browser id, a live view link and the first view. Options: `country`, `profile` (a saved profile: opens that profile with its cookies and logins, and `close` saves it; it keeps its own proxy), `proxy`, `ttl` (default 10m). |
 | `observe` | The page as text, one line per element: `[id] role "name" state`. Default budget 1500 tokens, up to 6000. `scope: page` for the whole page, `expand` for one container in full, `find` (text or `/regex/`) for only the matching lines. |
 | `act` | One action with real input: click, type, press, select, check, uncheck, hover, scroll, navigate, back, forward, reload, wait, upload, dialog, press_and_hold, solve_captcha. Answers with what changed (at most 400 tokens) or a fresh view. |
 | `read` | The full content of one container, with no model: `as: text`, `table` (TSV) or `links`. |
@@ -216,7 +216,7 @@ Everything else from 0.5 is in groups you turn on with `BROWSA_MCP_TOOLS` (comma
 | `upload` | `upload` (files from this machine into a file input of the page in a running Phantom browser, by `id` from observe or `role` + `name`; at most 10 files and 25 MB in all; free) |
 | `captcha_page` | `detect_captcha`, `solve_captcha_on_page`, `captcha_allowance`: captcha solving for a browser of your own, [below](#captchas-in-your-own-browser) |
 | `captcha` | `solve_captcha_task` (Browsa's captcha API, for pages outside a Browsa browser; the answer says what the solve cost), `list_captcha_types` (every type with its parameters, price and measured pass rate), `report_captcha_result` (tell Browsa whether the site took a solution; an incorrect report refunds that solve once, within limits: within 15 minutes of the solve, and a capped share of the workspace's solves of the last 24 hours. The answer's `refunded` says whether it did) |
-| `profiles` | `list_profiles`, `create_profile`, `open_profile`, `close_profile`, `update_profile`, `delete_profile`, `profile_runs`, `clone_profile`, `bulk_profiles`, `profile_cookies`, `import_profile_cookies`, `list_extensions`, `add_extension`, `delete_extension`, `list_trashed_profiles`, `restore_profile`, `network_log`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`: [saved profiles](#saved-profiles) |
+| `profiles` | `list_profiles`, `create_profile`, `open_profile`, `close_profile`, `update_profile`, `delete_profile`, `profile_runs`, `clone_profile`, `bulk_profiles`, `profile_cookies`, `import_profile_cookies`, `list_extensions`, `add_extension`, `delete_extension`, `list_trashed_profiles`, `restore_profile`, `network_log`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`, `get_profile`, `profile_tags`, `bulk_update_profiles`, `profile_live`, `limits`: [saved profiles](#saved-profiles) |
 | `admin` | `credits`, `list_browsers`, `list_identities`, `proxy_network`, `list_llm_keys`, `list_models` |
 | `all` | every group |
 
@@ -232,13 +232,18 @@ A saved profile is a browser that keeps its cookies, logins and fingerprint betw
 
 | Tool | Does |
 |---|---|
-| `list_profiles` | Saved profiles: `profile_id`, `name`, `notes`, `tags`, `favorite`, `exit_setting`, `status`, `open_session` (with `started_by`: what started it), and when the API sends them `state` (`open`, `closed`, `deleted`), the saved-data size (`storage_bytes`, `storage_measured_at`, `storage_included_bytes`, `storage_extra_usd_per_30d`, `storage_over_limit`) and `used_by`. Filters: `tag`, `favorite`, `include_deleted`, `limit` |
-| `create_profile` | Create one (`name`, `notes`, `tags`, `favorite`, `country`, `os_type`, `captcha`, `proxy`, `timezone`, `languages`, `match_exit`, `startup`, `extensions`) and open its first browser; charged on creation and every 30 days |
-| `open_profile` | Open a browser on it (`start_url`, `ttl`, `idle_timeout`, `country`, `restart`); returns `cdp_http`, `cdp_url`, `live_url`. A browser on a saved profile is $0.10 an hour, billed per minute; unused time is refunded when it closes. If one is already open, that browser is returned and nothing is charged (`restart: true` opens a new one) |
+| `list_profiles` | Saved profiles: `profile_id`, `name`, `notes`, `tags`, `favorite`, `exit_setting`, `status`, `open_session` (with `started_by`: what started it), and when the API sends them `state` (`open`, `closed`, `creating`, `failed`, `deleted`, `trashed`), the saved-data size (`storage_bytes`, `storage_measured_at`, `storage_included_bytes`, `storage_extra_usd_per_30d`, `storage_over_limit`) and `used_by`. Filters: `tag`, `favorite`, `status_label`, `q`, `status`, `state`, `include_data_used`, `include_deleted`, `limit` |
+| `create_profile` | Create one (`name`, `notes`, `tags`, `favorite`, `country`, `os_type`, `captcha`, `proxy`, `timezone`, `languages`, `match_exit`, `startup`, `extensions`, and the fingerprint and privacy settings `update_profile` takes, plus `initial_url`, `proxy_id`, `ttl`, `until_stopped`, `idle_timeout`, `record`) and open its first browser; charged on creation and every 30 days |
+| `open_profile` | Open a browser on it (`start_url`, `ttl`, `until_stopped`, `idle_timeout`, `record`, `country`, `restart`); returns `cdp_http`, `cdp_url`, `live_url`. A browser on a saved profile is $0.10 an hour, billed per minute; unused time is refunded when it closes. If one is already open, that browser is returned and nothing is charged (`restart: true` opens a new one) |
 | `close_profile` | Stop its open browser and save the cookies; the profile stays |
-| `update_profile` | Set `name`, `notes`, `tags` (replaces the list), `favorite`, `location` (`{network, country}`, `{proxy_id}`, `{none: true}` or `{country}`) or settings: `start_page`, `screen_resolution`, `webrtc_mode`, `geolocation_mode`, `geolocation_data`, `media_devices_mode`, `port_scan_protection`, `captcha`, `timezone`, `languages`, `startup`, `extensions`; `match_exit` or `reset_location` (the same here) clears the pinned timezone and languages so both follow the exit. Location and settings need no open browser and apply from the next open; the operating system can't be changed; `""` clears name and notes |
+| `update_profile` | Set `name`, `notes`, `tags` (replaces the list), `favorite`, `location` (`{network, country}`, `{proxy_id}`, `{none: true}` or `{country}`) or settings: `start_page`, `screen_resolution`, `webrtc_mode`, `geolocation_mode`, `geolocation_data`, `media_devices_mode`, `port_scan_protection`, `cores`, `device_memory`, `status_label`, `storage_mode`, `captcha`, `timezone`, `languages`, `startup`, `extensions`; `match_exit` or `reset_location` (the same here) clears the pinned timezone and languages so both follow the exit. Location and settings need no open browser and apply from the next open; the operating system can't be changed; `""` clears name and notes |
 | `clone_profile` | A new profile with the settings of another (`name`, `tags`; `proxy` or `proxy_id` only when the source's exit cannot be copied); new fingerprint, empty, charged like `create_profile` |
-| `bulk_profiles` | `ids` (1 to 50) and `action`: `close`, `delete`, `tag`, `untag` (with `tags`), `favorite`, `unfavorite`; one result per id |
+| `bulk_profiles` | `ids` (1 to 50) and `action`: `close`, `delete` (to the trash where it is on; `permanent: true` deletes for good), `tag`, `untag` (with `tags`), `favorite`, `unfavorite`; one result per id |
+| `get_profile` | One profile: settings, `state`, `open_session`, `used_by`, `last_tabs` (`include_deleted` reads a deleted one) |
+| `profile_tags` | The workspace's tags with counts |
+| `bulk_update_profiles` | Set the same `settings` on up to 50 profiles; one result per id |
+| `profile_live` | A single-use Phantom Live link for its open browser (`scope`, `ttl_seconds`, `job_id`) |
+| `limits` | The workspace's limits and what each engine supports (`engine_features`) |
 | `profile_cookies` | The cookies of its open browser (`domain` filters); needs an open browser |
 | `import_profile_cookies` | Set cookies in its open browser from `cookies` (a list) or `netscape` (cookies.txt text); skipped ones are listed with a reason |
 | `list_extensions` | The workspace's extension library |
@@ -275,26 +280,26 @@ The tool definitions a client loads before the first message, per setting. Token
 
 | Tools listed | `BROWSA_MCP_TOOLS` | Tools | Tokens (chars / 4) |
 |---|---|---|---|
-| default | (unset) | 10 | 1,936 |
+| default | (unset) | 10 | 1,953 |
 | the captcha tools for your own browser | `captcha_page,-core` | 3 | 603 |
 | the captcha API tools | `captcha,-core` | 3 | 765 |
-| `tasks` | `tasks,-core` | 5 | 1,670 |
+| `tasks` | `tasks,-core` | 5 | 1,749 |
 | `robots` | `robots,-core` | 3 | 549 |
 | `schedules` | `schedules,-core` | 2 | 539 |
 | `webhooks` | `webhooks,-core` | 3 | 281 |
-| `cdp` | `cdp,-core` | 2 | 895 |
+| `cdp` | `cdp,-core` | 2 | 910 |
 | `computer` | `computer,-core` | 1 | 481 |
-| `profiles` | `profiles,-core` | 24 | 5,909 |
-| `admin` | `admin,-core` | 6 | 640 |
-| everything | `all` | 63 | 14,217 |
+| `profiles` | `profiles,-core` | 29 | 7,292 |
+| `admin` | `admin,-core` | 6 | 643 |
+| everything | `all` | 68 | 16,012 |
 
-A group adds its row to the default's 1,936. Prompts are fetched only when picked and add nothing. The annotations are about 200 of the default's tokens (0.8.0 listed the same nine tools in 1,244).
+A group adds its row to the default's 1,953. Prompts are fetched only when picked and add nothing. The annotations are about 200 of the default's tokens (0.8.0 listed the same nine tools in 1,244).
 
 ### Annotations
 
 | Hint | Tools |
 |---|---|
-| Read-only (`readOnlyHint: true`): changes nothing, spends nothing | `observe`, `read`, `screenshot`, `secrets`, `get_job`, `list_job_files`, `list_robots`, `get_robot_run`, `list_schedules`, `list_webhooks`, `list_captcha_types`, `detect_captcha`, `captcha_allowance`, `credits`, `list_browsers`, `list_identities`, `list_profiles`, `profile_runs`, `list_trashed_profiles`, `network_log`, `proxy_network`, `list_llm_keys`, `list_models` |
+| Read-only (`readOnlyHint: true`): changes nothing, spends nothing | `observe`, `read`, `screenshot`, `secrets`, `get_job`, `list_job_files`, `list_robots`, `get_robot_run`, `list_schedules`, `list_webhooks`, `list_captcha_types`, `detect_captcha`, `captcha_allowance`, `credits`, `list_browsers`, `list_identities`, `list_profiles`, `profile_runs`, `list_trashed_profiles`, `get_profile`, `profile_tags`, `limits`, `network_log`, `proxy_network`, `list_llm_keys`, `list_models` |
 | Can change something for good (`destructiveHint: true`) | `act`, `computer`, `flow`, `run_task`, `run_robot` (the page decides what a click does), `close`, `stop_browser`, `close_profile`, `delete_profile`, `bulk_profiles`, `cancel_job`, `delete_webhook` |
 | Writes, not destructive | `open`, `handoff`, `respond_to_job`, `create_schedule`, `create_webhook`, `start_browser`, `upload`, `create_profile`, `open_profile`, `update_profile`, `clone_profile`, `restore_profile`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`, `solve_captcha_task`, `solve_captcha_on_page`, `report_captcha_result` |
 

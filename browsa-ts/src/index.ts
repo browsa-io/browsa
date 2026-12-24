@@ -477,7 +477,7 @@ export interface SessionTurn {
 /** The session's browser right now. */
 export interface SessionBrowser {
   status: "starting" | "live" | "closed";
-  /** "burner" or "persistent" (a saved profile); undefined until known. */
+  /** "burner" (a temporary browser) or "persistent" (a saved profile); the wire values, kept for compatibility. undefined until known. */
   mode?: "burner" | "persistent";
   liveUrl?: string;
   expiresAt?: string;
@@ -489,7 +489,7 @@ export interface SessionBrowser {
   /** Time paid so far (one hour is held at a time). */
   paidUntil?: string;
   idleTimeoutSeconds?: number;
-  /** Credits paid for the browser: 5 for a burner, 1 per saved-profile session. */
+  /** Credits paid for the browser: 5 for a temporary browser, 1 per saved-profile session. */
   credits: number;
 }
 
@@ -1268,8 +1268,8 @@ export interface SessionStartedBy {
   title?: string;
 }
 
-/** A saved profile's state: "open" (a browser is open), "closed" or "deleted". */
-export type ProfileState = "open" | "closed" | "deleted" | "trashed";
+/** A saved profile's state: "open" (a browser is open), "closed", "creating", "failed", "deleted" or "trashed". */
+export type ProfileState = "open" | "closed" | "creating" | "failed" | "deleted" | "trashed";
 
 /** What deleteProfile() answers when the profile went to the trash. */
 export interface ProfileTrashed {
@@ -1517,6 +1517,17 @@ export interface ProxyRotation {
 }
 
 /** The action of bulkProfiles(). For the newer actions see setProfileStatus(), bulkUpdateProfiles() and bulkOpenProfiles(). */
+/** What GET /v1/limits answers. Only the parts the SDK documents are typed; the rest is passed through. */
+export interface Limits {
+  /** The engines this API runs: "chrome" and "firefox". */
+  engines?: string[];
+  /** Per engine: what it supports now (operating systems in `os_types`, `extensions`, live view, downloads, recording). */
+  engine_features?: Record<string, Record<string, any>>;
+  features?: LimitsFeatures;
+  credits?: { balance?: number; [k: string]: any };
+  [k: string]: any;
+}
+
 export type ProfileBulkAction = "close" | "delete" | "tag" | "untag" | "favorite" | "unfavorite";
 
 /** How a new browser on a saved profile starts: "start_page" (default) or "restore" (reopen the tabs of the last session). */
@@ -1648,11 +1659,21 @@ export interface CreateProfileOptions {
   /** Star the profile. */
   favorite?: boolean;
   country?: string; idleTimeout?: string;
+  /** The page the first browser opens on (sent as `initial_url`). */
+  initialUrl?: string;
+  /** How long to keep the first browser, e.g. "30m" (up to 24h). */
+  ttl?: string;
+  /** true: the first browser runs until closeProfile(). */
+  untilStopped?: boolean;
+  /** true: record the first session's screen (Chrome family). */
+  record?: boolean;
   osType?: string; ja3Profile?: string;
   screenResolution?: string; webrtcMode?: string;
   /** CPU cores a page reads: 4, 6, 8, 12, 16, 20, 24 or 32. Not for macOS or the Firefox family. */
   cores?: number;
-  /** Memory in GB a page reads, under the API name: 4, 8, 16 or 32. */
+  /** Memory in GB a page reads: 4, 8, 16 or 32. */
+  deviceMemory?: number;
+  /** The same as `deviceMemory`, under the API name. */
   device_memory?: number;
   geolocationMode?: string; geolocationData?: string;
   mediaDevicesMode?: string; portScanProtection?: string;
@@ -1699,6 +1720,8 @@ export interface ListProfilesOptions {
   /** The newest N matching profiles: 1 to 200, default 50. */
   limit?: number;
   status?: string;
+  /** "trashed": the trash (listTrashedProfiles() does the same). */
+  state?: "trashed";
   /** Only profiles carrying this tag (case-insensitive). */
   tag?: string;
   /** true: only favorites; false: only the others. */
@@ -1734,6 +1757,10 @@ export interface UpdateProfileOptions {
   geolocationData?: string;
   mediaDevicesMode?: "masked" | "real" | "";
   portScanProtection?: "masked" | "real" | "";
+  /** CPU cores a page reads (as at creation); 0 = automatic. */
+  cores?: number;
+  /** Memory in GB a page reads (as at creation); 0 = automatic. */
+  deviceMemory?: number;
   captcha?: "auto" | "off";
   /** An IANA timezone name, or "auto" to follow the exit country. A timezone that does not match the exit country can look unusual to a site. */
   timezone?: string;
@@ -3234,7 +3261,7 @@ export class Client {
    * previous turn's model, but a BYOK llmApiKey must be sent again on every
    * message (keys are deleted when a task ends), or use a hosted tier
    * (llm "browsa", "browsa-fast" or "browsa-smart"). A follow-up on a kept
-   * burner pays no new browser, only the task's steps.
+   * temporary browser pays no new browser, only the task's steps.
    * `reasoning` applies to this turn.
    *
    * Throws APIError with code BROWSER_EXPIRED (409) when the browser is gone
@@ -3273,7 +3300,7 @@ export class Client {
 
   /**
    * POST /v1/sessions/:id/stop. Cancels a turn still in progress (it keeps
-   * its browser charge, like any cancel) and stops the browser (a burner is
+   * its browser charge, like any cancel) and stops the browser (a temporary browser is
    * destroyed; a saved-profile session is closed and its cookies saved).
    * Idempotent. Returns the session after the stop.
    */
@@ -3690,7 +3717,7 @@ export class Client {
     });
   }
 
-  // ── Agents (burner + persistent) ─────────────────────────────────────
+  // ── Agents (temporary browsers + saved profiles) ─────────────────────────────────────
 
   /**
    * POST /v1/agents — provision an agent.
@@ -3739,7 +3766,7 @@ export class Client {
     proxy?: Proxy; proxyId?: string;
     /** "auto" (default): Browsa solves a captcha widget in this browser by itself while your code drives it, charged per solve. "off": it never touches the browser. */
     captcha?: "auto" | "off";
-    /** "chrome" (default) or "firefox" (the Firefox family: no CDP; the answer has `playwright_ws`, Linux identities only, and the options it cannot take are 400 ENGINE_UNSUPPORTED). */
+    /** "chrome" (default) or "firefox" (the Firefox family: no CDP; the answer has `playwright_ws`, the operating systems in limits() `engine_features`, and the options it cannot take are 400 ENGINE_UNSUPPORTED). */
     engine?: Engine;
     /** true: the timezone and languages stay automatic, so they follow the exit at every launch. Together with a pinned `timezone` or `languages` the API answers 400. Read only where the exit check is switched on. */
     matchExit?: boolean;
@@ -4251,7 +4278,7 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
       webrtcMode: "webrtc_mode", geolocationMode: "geolocation_mode", geolocationData: "geolocation_data",
       mediaDevicesMode: "media_devices_mode", portScanProtection: "port_scan_protection",
       proxyId: "proxy_id", idleTimeout: "idle_timeout", statusLabel: "status_label", storageMode: "storage_mode",
-      matchExit: "match_exit",
+      matchExit: "match_exit", deviceMemory: "device_memory", initialUrl: "initial_url", untilStopped: "until_stopped",
     };
     const body: Record<string, any> = {};
     for (const [k, v] of Object.entries(rest)) if (v != null) body[map[k] ?? k] = v;
@@ -4264,12 +4291,17 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
   async listProfiles(opts: ListProfilesOptions = {}): Promise<Profile[]> {
     const r = await this.request<{ agents?: Profile[] }>("GET", "/v1/profiles", {
       query: {
-        limit: opts.limit, include_deleted: opts.includeDeleted ? "true" : undefined, status: opts.status,
+        limit: opts.limit, include_deleted: opts.includeDeleted ? "true" : undefined, status: opts.status, state: opts.state,
         tag: opts.tag, favorite: opts.favorite == null ? undefined : String(opts.favorite),
         status_label: opts.statusLabel, q: opts.q, include: opts.includeDataUsed ? "data_used" : undefined,
       },
     });
     return r.agents || [];
+  }
+
+  /** GET /v1/limits: the workspace's limits, `engines` and what each engine supports (`engine_features`), and which optional `features` are on. Free. */
+  async limits(): Promise<Limits> {
+    return this.request("GET", "/v1/limits");
   }
 
   /** GET /v1/profiles/tags: every tag on an existing saved profile, with how many profiles carry it, sorted by tag. */
@@ -4280,12 +4312,14 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
 
   /**
    * POST /v1/profiles/bulk: one action on 1 to 50 saved profiles. `tag` and
-   * `untag` need `tags`. One result per id, in the order sent: a failure on
+   * `untag` need `tags`. `delete` moves to the trash where it is on; with
+   * `permanent: true` it deletes for good. One result per id, in the order sent: a failure on
    * one id does not throw, check `ok`.
    */
-  async bulkProfiles(ids: string[], action: ProfileBulkAction, opts: { tags?: string[] } = {}): Promise<ProfileBulkResult[]> {
+  async bulkProfiles(ids: string[], action: ProfileBulkAction, opts: { tags?: string[]; permanent?: boolean } = {}): Promise<ProfileBulkResult[]> {
     const body: Record<string, any> = { ids, action };
     if (opts.tags !== undefined) body.tags = opts.tags;
+    if (opts.permanent) body.permanent = true;
     const r = await this.request<{ results?: ProfileBulkResult[] }>("POST", "/v1/profiles/bulk", { body });
     return r.results || [];
   }
@@ -4439,9 +4473,9 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     });
   }
 
-  /** GET /v1/profiles/{id}. A temporary browser's id is a NotFoundError. */
-  async getProfile(profileId: string): Promise<Profile> {
-    return this.request("GET", `/v1/profiles/${encodeURIComponent(profileId)}`);
+  /** GET /v1/profiles/{id}. A temporary browser's id is a NotFoundError. `includeDeleted` also reads a deleted profile. */
+  async getProfile(profileId: string, opts: { includeDeleted?: boolean } = {}): Promise<Profile> {
+    return this.request("GET", `/v1/profiles/${encodeURIComponent(profileId)}`, { query: { include_deleted: opts.includeDeleted ? "true" : undefined } });
   }
 
   /**
@@ -4457,7 +4491,7 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
    *
    * Change settings: `initialUrl`, `screenResolution`, `webrtcMode`,
    * `geolocationMode`, `geolocationData`, `mediaDevicesMode`,
-   * `portScanProtection`, `captcha`, `timezone`, `languages`, `startup` and
+   * `portScanProtection`, `cores`, `deviceMemory`, `captcha`, `timezone`, `languages`, `startup` and
    * `extensions`, on the same terms (SESSION_OPEN while a browser is open;
    * applies from the next openProfile()). `osType` can't be changed: the API
    * answers ProfileError SETTING_FIXED.
@@ -4480,7 +4514,7 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
       geolocationMode: "geolocation_mode", geolocationData: "geolocation_data",
       mediaDevicesMode: "media_devices_mode", portScanProtection: "port_scan_protection",
       captcha: "captcha", timezone: "timezone", languages: "languages", startup: "startup", extensions: "extensions",
-      statusLabel: "status_label", storageMode: "storage_mode",
+      statusLabel: "status_label", storageMode: "storage_mode", cores: "cores", deviceMemory: "device_memory",
       matchExit: "match_exit", resetLocation: "reset_location",
     };
     for (const [k, wire] of Object.entries(settings)) {
@@ -4596,6 +4630,7 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     const body: Record<string, unknown> = {};
     if (opts.scope != null) body.scope = opts.scope;
     if (opts.ttlSeconds != null) body.ttl_seconds = opts.ttlSeconds;
+    if (opts.jobId != null) body.job_id = opts.jobId;
     return this.request<LiveLink>("POST", `/v1/profiles/${encodeURIComponent(profileId)}/live`, { body });
   }
 

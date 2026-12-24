@@ -359,9 +359,9 @@ class SessionTurn:
 class SessionBrowser:
     """The session's browser right now.
 
-    status is "starting", "live" or "closed"; mode is "burner" or
-    "persistent" (a saved profile), None until known. credits is what the
-    browser cost: 5 for a burner, 1 per saved-profile session.
+    status is "starting", "live" or "closed"; mode is "burner" (a temporary
+    browser) or "persistent" (a saved profile; the wire values), None until
+    known. credits is what the browser cost: 5 for a temporary browser, 1 per saved-profile session.
     """
     status: str
     mode: Optional[str] = None
@@ -815,7 +815,7 @@ class ProfileFields(TypedDict, total=False):
     ``storage_over_limit`` (True above 5 GB; a warning, nothing is blocked).
 
     Optional, not on every API version yet: ``state`` ("open", "closed",
-    "deleted" or "trashed"), ``trashed_at`` and ``purge_after`` (a profile in
+    "creating", "failed", "deleted" or "trashed"), ``trashed_at`` and ``purge_after`` (a profile in
     the trash: ``restore_profile()`` works until ``purge_after``) and, from
     ``get_profile()``, ``used_by`` (ProfileUsedBy). Also optional:
     ``status_label`` (a label of your own, None when unset), ``storage_mode``

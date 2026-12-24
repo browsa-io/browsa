@@ -37,7 +37,7 @@ CLOUDFLARE_CHALLENGE = "AntiCloudflareTask"
 # list_types() says which types are live now (34 live on 2026-12-22; ArCaptchaTask is in the list but off)
 PUZZLE_TYPES = ("GeeTestGridTask", "GeeTestIconTask", "GeeTestNineTask", "GeeTestShapeTask", "SliderGapTask",
                 "TileSwapTask", "JigsawTask", "MtCaptchaTask", "CyberSiaraTask", "AudioTask",
-                "HCaptchaTask", "LeminTask", "ArCaptchaTask")       # LeminTask is live; ArCaptchaTask is off (1 of 4 accepted)
+                "HCaptchaTask", "LeminTask", "ArCaptchaTask", "YandexTextTask")       # LeminTask is live; ArCaptchaTask is off (1 of 4 accepted)
 
 # The live list, with parameters, prices and measured numbers: CaptchaClient.list_types()
 # (GET https://captcha.browsa.io/types).
@@ -50,6 +50,9 @@ TOKEN_TYPES = (
     "ReCaptchaV3EnterpriseTaskProxyLess", "ReCaptchaV3EnterpriseTask",
     "AntiTurnstileTaskProxyLess", "AntiTurnstileTask",
     CLOUDFLARE_CHALLENGE,
+    # built, off until measured (list_types() says which are live)
+    "AntiPressHoldTask", "DatadomeSliderTask", "ProsopoTaskProxyLess", "ProsopoTask", "CaptchaFoxTaskProxyLess", "CaptchaFoxTask",
+    "FriendlyCaptchaTaskProxyLess", "FriendlyCaptchaTask",
 )
 TASK_TYPES = RECOGNITION_TYPES + TOKEN_TYPES
 

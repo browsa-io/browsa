@@ -58,7 +58,7 @@ c.close_profile(p["id"])                         # a location change needs no op
 c.update_profile(p["id"], proxy={"network": "residential", "country": "de"})   # or proxy_id="px_...", or proxy=None for no proxy
 copy = c.clone_profile(p["id"], name="shopper 2")   # same settings, new fingerprint, empty; 10 credits
 print(c.profile_tags())                          # [{"tag": "shop", "count": 3}]
-res = c.bulk_profiles([p["id"], copy["id"]], "tag", tags=["batch"])   # close, delete, tag, untag, favorite, unfavorite
+res = c.bulk_profiles([p["id"], copy["id"]], "tag", tags=["batch"])   # close, delete (permanent=True skips the trash), tag, untag, favorite, unfavorite
 bad = [r for r in res if not r["ok"]]            # one result per id; check ok
 shop = c.list_profiles(tag="shop", favorite=True, limit=20)
 runs = c.profile_runs(p["id"])                   # {"sessions": [...], "total": n}, newest first
@@ -71,25 +71,28 @@ cookies = c.profile_cookies(p["id"], domain="example.com")["cookies"]   # needs 
 res = c.import_profile_cookies(p["id"], cookies)                         # a list, a browser export, or cookies.txt text; res["imported"], res["skipped"]
 ext = c.add_extension(store_url="https://chromewebstore.google.com/detail/<name>/<id>")   # or file="extension.zip"
 c.update_profile(p["id"], extensions=[ext["id"]])   # loaded from the next open (up to 5); list_extensions(), delete_extension(id)
-c.delete_profile(p["id"])                        # for good, with its cookies
+c.delete_profile(p["id"])                        # to the trash where it is on (answer has purge_after; restore_profile brings it back)
+c.delete_profile(p["id"], permanent=True)        # for good, with its cookies
+print(c.limits()["engine_features"])             # what each engine supports
 ```
 
-`AsyncClient` has the same methods. Every browser dict has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (None when none is open). Conflicts raise `browsa.ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxy_id` to `clone_profile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`open_profile` first), `SETTING_FIXED` (`os_type` can't be changed), `EXTENSION_NOT_FOUND`, `EXTENSION_LIMIT` or `PROFILE_IN_USE` (another automated job uses the profile: see [Use a profile](#use-a-profile)). A timezone or language that does not match the exit country can look unusual to a site: leave them on automatic unless you need them. An extension is visible to sites that look for it and can open its own welcome tab when the browser starts. `get_profile` also returns `last_tabs`, the tabs `startup="restore"` reopens. `list_identities()`, `create_agent(persona=...)` and `open_session()` are older names for the same thing and keep working.
+`AsyncClient` has the same methods. Every browser dict has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (None when none is open). Conflicts raise `browsa.ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxy_id` to `clone_profile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`open_profile` first), `SETTING_FIXED` (`os_type` can't be changed), `EXTENSION_NOT_FOUND`, `EXTENSION_LIMIT`, `PROFILE_TRASHED`, `PROFILE_NOT_TRASHED`, `TRASH_EXPIRED`, `TOO_MANY_PROFILES`, `PROXY_REQUIRED` or `PROFILE_IN_USE` (another automated job uses the profile: see [Use a profile](#use-a-profile)). A timezone or language that does not match the exit country can look unusual to a site: leave them on automatic unless you need them. An extension is visible to sites that look for it and can open its own welcome tab when the browser starts. `get_profile` also returns `last_tabs`, the tabs `startup="restore"` reopens. `list_identities()`, `create_agent(persona=...)` and `open_session()` are older names for the same thing and keep working.
 
 | Method | Endpoint |
 |---|---|
 | `create_profile(*, name=None, notes=None, tags=None, favorite=None, timezone=None, languages=None, match_exit=None, startup=None, extensions=None, **create_agent options)` | `POST /v1/profiles` |
 | `list_profiles(*, include_deleted=False, limit=None, status=None, tag=None, favorite=None)` | `GET /v1/profiles` |
 | `profile_tags()` | `GET /v1/profiles/tags` |
-| `bulk_profiles(ids, action, *, tags=None)` | `POST /v1/profiles/bulk` |
+| `bulk_profiles(ids, action, *, tags=None, permanent=False)` | `POST /v1/profiles/bulk` |
 | `clone_profile(profile_id, *, name=None, tags=None, proxy=..., proxy_id=None)` | `POST /v1/profiles/{id}/clone` |
-| `get_profile(profile_id)` | `GET /v1/profiles/{id}` |
+| `get_profile(profile_id, *, include_deleted=False)` |
+| `limits()` | `GET /v1/limits` | `GET /v1/profiles/{id}` |
 | `update_profile(profile_id, *, name=None, notes=None, tags=None, favorite=None, proxy=..., proxy_id=None, country=None, initial_url=None, screen_resolution=None, webrtc_mode=None, geolocation_mode=None, geolocation_data=None, media_devices_mode=None, port_scan_protection=None, captcha=None, timezone=None, languages=None, startup=None, extensions=None, match_exit=None, reset_location=None)` | `PATCH /v1/profiles/{id}` |
-| `delete_profile(profile_id)` | `DELETE /v1/profiles/{id}` |
+| `delete_profile(profile_id, *, permanent=False)` | `DELETE /v1/profiles/{id}` |
 | `open_profile(profile_id, *, start_url=None, country=None, ttl=None, until_stopped=False, idle_timeout=None, restart=False)` | `POST /v1/profiles/{id}/sessions` |
 | `close_profile(profile_id)` | `DELETE /v1/profiles/{id}/sessions` |
 | `profile_runs(profile_id, *, limit=None)` | `GET /v1/profiles/{id}/sessions` |
-| `profile_live(profile_id, *, scope=None, ttl_seconds=None)` | `POST /v1/profiles/{id}/live` |
+| `profile_live(profile_id, *, scope=None, ttl_seconds=None, job_id=None)` | `POST /v1/profiles/{id}/live` |
 | `profile_cookies(profile_id, *, domain=None)` | `GET /v1/profiles/{id}/cookies` |
 | `import_profile_cookies(profile_id, cookies)` | `POST /v1/profiles/{id}/cookies` |
 | `list_extensions()` | `GET /v1/extensions` |
@@ -136,7 +139,7 @@ except browsa.ProfileError as e:
         raise
 ```
 
-`create_schedule(..., profile_id=...)` runs every scheduled task on the profile (a run that finds it busy is skipped until the next one); the schedule's `agent_id` is the profile. `get_profile` also returns the size of the profile's saved data (`storage_bytes`, `storage_measured_at`, `storage_included_bytes`, `storage_extra_usd_per_30d`, `storage_over_limit`) and, when the API sends them, `state` (`open`, `closed` or `deleted`) and `used_by` (its robots, its schedules and the job running on it). A session's `started_by` says what started it (a task, a robot row, a schedule). `AsyncClient` takes the same arguments.
+`create_schedule(..., profile_id=...)` runs every scheduled task on the profile (a run that finds it busy is skipped until the next one); the schedule's `agent_id` is the profile. `get_profile` also returns the size of the profile's saved data (`storage_bytes`, `storage_measured_at`, `storage_included_bytes`, `storage_extra_usd_per_30d`, `storage_over_limit`) and, when the API sends them, `state` (`open`, `closed`, `creating`, `failed`, `deleted` or `trashed`) and `used_by` (its robots, its schedules and the job running on it). A session's `started_by` says what started it (a task, a robot row, a schedule). `AsyncClient` takes the same arguments.
 
 ## Saved LLM keys
 

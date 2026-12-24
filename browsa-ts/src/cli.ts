@@ -104,7 +104,7 @@ Saved profiles (keep cookies and logins between browsers):
   browsa profiles location <id> --network datacenter|residential --country cc   Where its next browser leaves from
   browsa profiles location <id> --proxy-id <id> | --none                         (needs no open browser)
   browsa profiles bulk <action> <id...>   close, delete, tag, untag, favorite or unfavorite (up to 50 ids;
-                                          tag and untag take --tag T,T)
+                                          tag and untag take --tag T,T; delete takes --permanent)
   browsa profiles update <id> [--url U] [--resolution WxH] [--webrtc masked|real|disabled]
         [--geolocation-mode prompt|allow|block] [--geolocation lat,lng] [--media-devices masked|real]
         [--port-scan masked|real] [--captcha auto|off] [--timezone <IANA|auto>] [--languages de-DE,de,en|auto]
@@ -114,7 +114,10 @@ Saved profiles (keep cookies and logins between browsers):
   browsa profiles cookies import <id> <file>   Set cookies from a JSON file or a cookies.txt file (open browser needed)
   browsa profiles rename <id> "<name>"    Set the name ("" clears it)
   browsa profiles notes <id> "<text>"     Set the notes ("" clears them)
-  browsa profiles delete <id>             Delete it for good, with its cookies
+  browsa profiles delete <id> [--permanent]   Move it to the trash (where it is on; restore brings it back),
+                                          or delete it for good with its cookies (--permanent)
+  browsa profiles trash                   The profiles in the trash
+  browsa profiles restore <id>            Take one out of the trash
   browsa profiles runs <id> [--limit N]   Its browser sessions, newest first
   browsa profiles live <id> [--control]   Phantom Live link to its open browser
 
@@ -318,7 +321,7 @@ async function main() {
         return;
       }
       case "identities": {
-        // GET /v1/agents also lists recent burners; saved profiles are the persistent ones.
+        // GET /v1/agents also lists recent temporary browsers; saved profiles are the persistent ones.
         const r = (await c.listIdentities()).filter((a) => a.mode === "persistent");
         if (json) return out(r, true);
         if (!r.length) console.log("no saved profiles");
@@ -406,9 +409,23 @@ async function main() {
             return;
           }
           case "delete": {
-            await c.deleteProfile(needId());
-            if (json) return out({ deleted: true, id }, true);
-            console.log(`deleted ${id}`);
+            const d = await c.deleteProfile(needId(), { permanent: args.flags.permanent === true });
+            const t = d?.state === "trashed" ? d : undefined;
+            if (json) return out(t ? { ...t, deleted: true, trashed: true, id } : { deleted: true, id }, true);
+            console.log(t ? `moved ${id} to the trash until ${t.purge_after} (profiles restore ${id} brings it back)` : `deleted ${id}`);
+            return;
+          }
+          case "trash": {
+            const r = await c.listTrashedProfiles();
+            if (json) return out(r, true);
+            if (!r.length) console.log("the trash is empty");
+            for (const a of r) console.log(`${label(a)}  purge after ${a.purge_after ?? "-"}`);
+            return;
+          }
+          case "restore": {
+            const r = await c.restoreProfile(needId());
+            if (json) return out(r, true);
+            console.log(`restored ${id}`);
             return;
           }
           case "runs": {
@@ -532,7 +549,7 @@ async function main() {
             const ids = args.positional.slice(3);
             if (!action || !ids.length) { console.error("error: usage: browsa profiles bulk <close|delete|tag|untag|favorite|unfavorite> <id...> [--tag T,T]"); process.exit(2); }
             const btags = tagList(args.flags.tag);
-            const r = await c.bulkProfiles(ids, action as any, btags.length ? { tags: btags } : {});
+            const r = await c.bulkProfiles(ids, action as any, { ...(btags.length ? { tags: btags } : {}), ...(args.flags.permanent === true ? { permanent: true } : {}) });
             if (json) return out(r, true);
             for (const x of r) console.log(x.ok ? `${x.id}  ok` : `${x.id}  ${x.error?.code ?? "failed"}${x.error?.message ? `: ${x.error.message}` : ""}`);
             if (r.some((x) => !x.ok)) process.exit(1);

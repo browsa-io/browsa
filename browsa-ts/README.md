@@ -59,7 +59,7 @@ await c.closeProfile(p.id);                                  // a location chang
 await c.updateProfile(p.id, { proxy: { network: "residential", country: "de" } });   // or { proxyId: "px_..." }, or { proxy: null } for no proxy
 const copy = await c.cloneProfile(p.id, { name: "shopper 2" });   // same settings, new fingerprint, empty; 10 credits
 console.log(await c.profileTags());                         // [{ tag: "shop", count: 3 }]
-const res = await c.bulkProfiles([p.id, copy.id], "tag", { tags: ["batch"] });   // close, delete, tag, untag, favorite, unfavorite
+const res = await c.bulkProfiles([p.id, copy.id], "tag", { tags: ["batch"] });   // close, delete (permanent: true skips the trash), tag, untag, favorite, unfavorite
 const failed = res.filter((r) => !r.ok);                    // one result per id; check ok
 const shop = await c.listProfiles({ tag: "shop", favorite: true, limit: 20 });
 const { sessions, total } = await c.profileRuns(p.id);      // its browser sessions, newest first
@@ -72,25 +72,30 @@ const { cookies } = await c.profileCookies(p.id, { domain: "example.com" });   /
 const { imported, skipped } = await c.importProfileCookies(p.id, cookies);     // a list, a browser export, or cookies.txt text
 const ext = await c.addExtension({ storeUrl: "https://chromewebstore.google.com/detail/<name>/<id>" });   // or { file: blob } for a zip
 await c.updateProfile(p.id, { extensions: [ext.id] });    // loaded from the next open (up to 5); listExtensions(), deleteExtension(id)
-await c.deleteProfile(p.id);                                // for good, with its cookies
+await c.deleteProfile(p.id);                                // to the trash where it is on (answer has purge_after; restoreProfile brings it back)
+await c.deleteProfile(p.id, { permanent: true });           // for good, with its cookies
+console.log((await c.limits()).engine_features);           // what each engine supports
 ```
 
-Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (null when none is open). Conflicts throw `ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxyId` to `cloneProfile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`openProfile` first), `SETTING_FIXED` (`osType` can't be changed), `EXTENSION_NOT_FOUND`, `EXTENSION_LIMIT` or `PROFILE_IN_USE` (another automated job uses the profile: see [Use a profile](#use-a-profile)). A timezone or language that does not match the exit country can look unusual to a site: leave them on automatic unless you need them. An extension is visible to sites that look for it and can open its own welcome tab when the browser starts. `getProfile` also returns `last_tabs`, the tabs `startup: "restore"` reopens. `listIdentities()`, `createAgent({ persona })` and `openSession()` are older names for the same thing and keep working. The CLI has `browsa profiles list|create|get|open|close|rename|notes|delete|runs|live|tags|tag|untag|favorite|unfavorite|clone|location|update|cookies|bulk` and `browsa extensions list|add|delete`; `browsa identities` stays.
+Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile also has `name`, `notes`, `tags`, `favorite`, `exit_setting` (`kind`, `network`, `country`, `proxy_id`, `changed_at`: where its next browser leaves from) and `open_session` (null when none is open). Conflicts throw `ProfileError` (an `APIError`) with `code` `SESSION_OPEN`, `EXIT_CHANGING` (retry in a few seconds), `PROXY_NOT_COPYABLE` (pass `proxy` or `proxyId` to `cloneProfile`), `NOT_A_SAVED_PROFILE` or `NO_OPEN_SESSION` (`openProfile` first), `SETTING_FIXED` (`osType` can't be changed), `EXTENSION_NOT_FOUND`, `EXTENSION_LIMIT`, `PROFILE_TRASHED`, `PROFILE_NOT_TRASHED`, `TRASH_EXPIRED`, `TOO_MANY_PROFILES`, `PROXY_REQUIRED` or `PROFILE_IN_USE` (another automated job uses the profile: see [Use a profile](#use-a-profile)). A timezone or language that does not match the exit country can look unusual to a site: leave them on automatic unless you need them. An extension is visible to sites that look for it and can open its own welcome tab when the browser starts. `getProfile` also returns `last_tabs`, the tabs `startup: "restore"` reopens. `listIdentities()`, `createAgent({ persona })` and `openSession()` are older names for the same thing and keep working. The CLI has `browsa profiles list|create|get|open|close|rename|notes|delete|trash|restore|runs|live|tags|tag|untag|favorite|unfavorite|clone|location|update|cookies|bulk` and `browsa extensions list|add|delete`; `browsa identities` stays.
 
 | Method | Endpoint |
 |---|---|
-| `createProfile({ name?, notes?, tags?, favorite?, timezone?, languages?, matchExit?, startup?, extensions?, ...createAgent options })` | `POST /v1/profiles` |
-| `listProfiles({ includeDeleted?, limit?, status?, tag?, favorite? })` | `GET /v1/profiles` |
+| `createProfile({ name?, notes?, tags?, favorite?, timezone?, languages?, matchExit?, startup?, extensions?, initialUrl?, ttl?, untilStopped?, record?, cores?, deviceMemory?, ...createAgent options })` | `POST /v1/profiles` |
+| `listProfiles({ includeDeleted?, limit?, status?, state?, tag?, favorite?, statusLabel?, q?, includeDataUsed? })` | `GET /v1/profiles` |
 | `profileTags()` | `GET /v1/profiles/tags` |
-| `bulkProfiles(ids, action, { tags? })` | `POST /v1/profiles/bulk` |
+| `bulkProfiles(ids, action, { tags?, permanent? })` | `POST /v1/profiles/bulk` |
 | `cloneProfile(id, { name?, tags?, proxy?, proxyId? })` | `POST /v1/profiles/{id}/clone` |
-| `getProfile(id)` | `GET /v1/profiles/{id}` |
-| `updateProfile(id, { name?, notes?, tags?, favorite?, proxy?, proxyId?, country?, initialUrl?, screenResolution?, webrtcMode?, geolocationMode?, geolocationData?, mediaDevicesMode?, portScanProtection?, captcha?, timezone?, languages?, startup?, extensions?, matchExit?, resetLocation? })` | `PATCH /v1/profiles/{id}` |
-| `deleteProfile(id)` | `DELETE /v1/profiles/{id}` |
+| `getProfile(id, { includeDeleted? })` | `GET /v1/profiles/{id}` |
+| `limits()` | `GET /v1/limits` |
+| `updateProfile(id, { name?, notes?, tags?, favorite?, proxy?, proxyId?, country?, initialUrl?, screenResolution?, webrtcMode?, geolocationMode?, geolocationData?, mediaDevicesMode?, portScanProtection?, cores?, deviceMemory?, statusLabel?, storageMode?, captcha?, timezone?, languages?, startup?, extensions?, matchExit?, resetLocation? })` | `PATCH /v1/profiles/{id}` |
+| `deleteProfile(id, { permanent? })` | `DELETE /v1/profiles/{id}` |
+| `listTrashedProfiles({ limit? })` | `GET /v1/profiles?state=trashed` |
+| `restoreProfile(id)` | `POST /v1/profiles/{id}/restore` |
 | `openProfile(id, { startUrl?, country?, ttl?, untilStopped?, idleTimeout?, restart? })` | `POST /v1/profiles/{id}/sessions` |
 | `closeProfile(id)` | `DELETE /v1/profiles/{id}/sessions` |
 | `profileRuns(id, { limit? })` | `GET /v1/profiles/{id}/sessions` |
-| `profileLive(id, { scope?, ttlSeconds? })` | `POST /v1/profiles/{id}/live` |
+| `profileLive(id, { scope?, ttlSeconds?, jobId? })` | `POST /v1/profiles/{id}/live` |
 | `profileCookies(id, { domain? })` | `GET /v1/profiles/{id}/cookies` |
 | `importProfileCookies(id, cookies \| cookiesTxt)` | `POST /v1/profiles/{id}/cookies` |
 | `listExtensions()` | `GET /v1/extensions` |
@@ -136,7 +141,7 @@ try {
 }
 ```
 
-`createSchedule({ ..., profileId })` runs every scheduled task on the profile (a run that finds it busy is skipped until the next one); the schedule's `agentId` is the profile. `getProfile` also returns the size of the profile's saved data (`storage_bytes`, `storage_measured_at`, `storage_included_bytes`, `storage_extra_usd_per_30d`, `storage_over_limit`) and, when the API sends them, `state` (`open`, `closed` or `deleted`) and `used_by` (its robots, its schedules and the job running on it). A session's `started_by` says what started it (a task, a robot row, a schedule). From the shell: `browsa fetch <url> --profile-id <profile id>` and `browsa extract <url> --prompt "..." --profile-id <profile id>`; `browsa profiles get <profile id>` prints the state and size.
+`createSchedule({ ..., profileId })` runs every scheduled task on the profile (a run that finds it busy is skipped until the next one); the schedule's `agentId` is the profile. `getProfile` also returns the size of the profile's saved data (`storage_bytes`, `storage_measured_at`, `storage_included_bytes`, `storage_extra_usd_per_30d`, `storage_over_limit`) and, when the API sends them, `state` (`open`, `closed`, `creating`, `failed`, `deleted` or `trashed`) and `used_by` (its robots, its schedules and the job running on it). A session's `started_by` says what started it (a task, a robot row, a schedule). From the shell: `browsa fetch <url> --profile-id <profile id>` and `browsa extract <url> --prompt "..." --profile-id <profile id>`; `browsa profiles get <profile id>` prints the state and size.
 
 ## Saved LLM keys
 
@@ -296,7 +301,7 @@ More: `list`, `get`, `update`, `delete(name, { force: true })`, `importEnv`, `us
 
 New in 0.17.0.
 
-`createAgent` takes `cores` (4, 6, 8, 12, 16, 20, 24 or 32) and `deviceMemory` (GB: 4, 8, 16 or 32); `createProfile` takes `cores` and `device_memory`. They set the CPU and memory a page reads. Other values are a 400; not for macOS or the Firefox family.
+`createAgent` takes `cores` (4, 6, 8, 12, 16, 20, 24 or 32) and `deviceMemory` (GB: 4, 8, 16 or 32); `createProfile` takes `cores` and `deviceMemory` (`device_memory` works too). They set the CPU and memory a page reads. Other values are a 400; not for macOS or the Firefox family.
 
 `client.connectPlaywright(id)` attaches Playwright to a running Phantom browser and `client.connectPuppeteer(id)` does the same for Puppeteer (install the one you use; neither is a dependency of this package). `client.cdpUrl(id)` fetches a fresh connect address; it retries network errors, 502/503/504 and 409 `AGENT_NOT_RUNNING` (a browser that is still starting) up to 5 times, and raises 401, 402, 404 and other 4xx at once.
 

@@ -14,6 +14,7 @@ export const PROFILE_TOOLS = [
   "clone_profile", "bulk_profiles", "profile_cookies", "import_profile_cookies", "list_extensions", "add_extension", "delete_extension",
   "list_trashed_profiles", "restore_profile", "network_log",
   "bulk_create_profiles", "bulk_open_profiles", "set_profile_status", "export_profile", "import_profile", "rotate_proxy", "workspace_settings",
+  "get_profile", "profile_tags", "bulk_update_profiles", "profile_live", "limits",
 ];
 
 const TIMEZONE = {
@@ -46,6 +47,24 @@ const TAGS = {
   description: "Tags: at most 10, each 1 to 24 characters, no commas.",
 } as const;
 
+const STATUS_LABEL = { type: "string", description: "A status label (a lower-case slug such as \"active\", \"warming_up\", \"banned\"); \"\" or null clears it." } as const;
+
+const STORAGE_MODE = { type: "string", description: "How the profile's saved data is kept; applies from the next open." } as const;
+
+/** Fingerprint and privacy settings the create and update calls share. */
+const SETTING_FIELDS = {
+  screen_resolution: { type: "string", description: "\"1366x768\", \"mobile-iphone\" or \"mobile-android-pixel\"; \"\" for the default." },
+  webrtc_mode: { type: "string", enum: ["masked", "real", "disabled", ""] },
+  geolocation_mode: { type: "string", enum: ["prompt", "allow", "block", ""] },
+  geolocation_data: { type: "string", description: "\"lat,lng\", e.g. \"52.52,13.40\"; \"\" for the default." },
+  media_devices_mode: { type: "string", enum: ["masked", "real", ""] },
+  port_scan_protection: { type: "string", enum: ["masked", "real", ""] },
+  cores: { type: "integer", description: "CPU cores the browser reports; 0 = automatic." },
+  device_memory: { type: "integer", description: "Device memory in GB the browser reports; 0 = automatic." },
+} as const;
+
+const SETTING_KEYS = ["screen_resolution", "webrtc_mode", "geolocation_mode", "geolocation_data", "media_devices_mode", "port_scan_protection"];
+
 const LOCATION = {
   type: "object",
   description:
@@ -74,6 +93,11 @@ export const profileTools = [
         limit: { type: "integer", description: "1 to 200. Default 50." },
         tag: { type: "string", description: "Only profiles carrying this tag." },
         favorite: { type: "boolean", description: "true: only favorites; false: only the others." },
+        status_label: { type: "string", description: "Only profiles with this status label." },
+        q: { type: "string", description: "Search name, notes and tags." },
+        status: { type: "string", description: "Only profiles in this status (queued, running, destroyed, failed); several joined by commas." },
+        state: { type: "string", enum: ["trashed"], description: "\"trashed\": the trash (the same as list_trashed_profiles)." },
+        include_data_used: { type: "boolean", description: "Add the saved-data size to each row." },
       },
     },
   },
@@ -92,13 +116,22 @@ export const profileTools = [
         favorite: { type: "boolean", description: "Star the profile." },
         country: { type: "string", description: "ISO-2 country, e.g. \"us\". Takes effect only with a proxy." },
         os_type: { type: "string", description: "Operating system the browser presents, e.g. \"linux\", \"macos\", \"windows\"." },
-        engine: { type: "string", enum: ["chrome", "firefox"], description: "\"chrome\" (default): the Chrome family, driven over CDP. \"firefox\": the Firefox family, no CDP: the answer has one socket address for the matching automation client instead of cdp_http. Linux only. Fixed when the profile is created." },
+        engine: { type: "string", enum: ["chrome", "firefox"], description: "\"chrome\" (default): the Chrome family, driven over CDP. \"firefox\": the Firefox family, no CDP: the answer has one socket address for the matching automation client instead of cdp_http. Which operating systems it can present is in limits (engine_features). Fixed when the profile is created." },
         captcha: { type: "string", enum: ["auto", "off"], description: "\"auto\" (default): Browsa solves captcha widgets in this browser by itself, charged per solve. \"off\": it never touches the browser." },
         timezone: TIMEZONE,
         languages: LANGUAGES,
         match_exit: MATCH_EXIT,
         startup: STARTUP,
         extensions: EXTENSIONS,
+        ...SETTING_FIELDS,
+        initial_url: { type: "string", description: "The page the first browser opens on." },
+        status_label: STATUS_LABEL,
+        storage_mode: STORAGE_MODE,
+        proxy_id: { type: "string", description: "A saved proxy (px_...) to use instead of proxy." },
+        ttl: { type: "string", description: "How long to keep the first browser, e.g. \"30m\", \"8h\" (up to 24h)." },
+        until_stopped: { type: "boolean", description: "true: the first browser runs until close_profile." },
+        idle_timeout: { type: "string", description: "Stop after this long with nothing connected, e.g. \"10m\"; \"off\" = never." },
+        record: { type: "boolean", description: "Record the first session's screen (Chrome family)." },
         proxy: {
           type: "object",
           description:
@@ -123,6 +156,8 @@ export const profileTools = [
         start_url: { type: "string", description: "The page the browser opens on." },
         ttl: { type: "string", description: "How long to keep it, e.g. \"30m\", \"8h\" (up to 24h). Default 1h." },
         idle_timeout: { type: "string", description: "Stop after this long with nothing connected, e.g. \"10m\"; \"off\" = never." },
+        until_stopped: { type: "boolean", description: "true: keep it until close_profile." },
+        record: { type: "boolean", description: "Record the session's screen (Chrome family)." },
         country: { type: "string", description: "ISO-2 country, e.g. \"us\"." },
         restart: { type: "boolean", description: "Close the browser already open on the profile and open a new one (charged). Default false." },
       },
@@ -153,12 +188,9 @@ export const profileTools = [
         favorite: { type: "boolean", description: "Star or unstar the profile." },
         location: LOCATION,
         start_page: { type: "string", description: "The page a new browser opens on; \"\" clears it." },
-        screen_resolution: { type: "string", description: "\"1366x768\", \"mobile-iphone\" or \"mobile-android-pixel\"; \"\" for the default." },
-        webrtc_mode: { type: "string", enum: ["masked", "real", "disabled", ""] },
-        geolocation_mode: { type: "string", enum: ["prompt", "allow", "block", ""] },
-        geolocation_data: { type: "string", description: "\"lat,lng\", e.g. \"52.52,13.40\"; \"\" for the default." },
-        media_devices_mode: { type: "string", enum: ["masked", "real", ""] },
-        port_scan_protection: { type: "string", enum: ["masked", "real", ""] },
+        ...SETTING_FIELDS,
+        status_label: STATUS_LABEL,
+        storage_mode: STORAGE_MODE,
         captcha: { type: "string", enum: ["auto", "off"] },
         timezone: TIMEZONE,
         languages: LANGUAGES,
@@ -333,7 +365,7 @@ export const profileTools = [
   {
     name: "bulk_profiles",
     description:
-      "One action on 1 to 50 saved profiles: close (their open browsers), delete (for good), tag or untag (need tags), favorite or unfavorite. " +
+      "One action on 1 to 50 saved profiles: close (their open browsers), delete (to the trash where it is on; permanent: true deletes for good), tag or untag (need tags), favorite or unfavorite. " +
       "Each id is handled on its own; the answer has one result per id (ok, or an error code such as NOT_FOUND). To open several use bulk_open_profiles; to label several, set_profile_status.",
     inputSchema: {
       type: "object",
@@ -342,8 +374,56 @@ export const profileTools = [
         ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 50, description: "Profile ids." },
         action: { type: "string", enum: ["close", "delete", "tag", "untag", "favorite", "unfavorite"] },
         tags: TAGS,
+        permanent: { type: "boolean", description: "With delete: true deletes for good and skips the trash. Default false." },
       },
     },
+  },
+  {
+    name: "get_profile",
+    description:
+      "Read one saved profile: its settings, state (open, closed, creating, failed, deleted or trashed), open_session, used_by and the tabs of the last session. Free.",
+    inputSchema: {
+      type: "object", required: ["profile_id"],
+      properties: { profile_id: ID, include_deleted: { type: "boolean", description: "Also read a deleted profile. Default false." } },
+    },
+  },
+  {
+    name: "profile_tags",
+    description: "The workspace's profile tags with how many profiles carry each. Free.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "bulk_update_profiles",
+    description:
+      "Change the same settings on 1 to 50 saved profiles: settings is an object with the fields update_profile takes (not name). " +
+      "Each id is handled on its own; the answer has one result per id. Free.",
+    inputSchema: {
+      type: "object",
+      required: ["ids", "settings"],
+      properties: {
+        ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 50, description: "Profile ids." },
+        settings: { type: "object", description: "The settings to set on every profile, e.g. {\"timezone\": \"auto\", \"webrtc_mode\": \"masked\"}." },
+      },
+    },
+  },
+  {
+    name: "profile_live",
+    description:
+      "A single-use Phantom Live link for a person to watch or control a profile's open browser. Needs an open browser; 404 when Live is not on for the workspace. Free.",
+    inputSchema: {
+      type: "object", required: ["profile_id"],
+      properties: {
+        profile_id: ID,
+        scope: { type: "string", enum: ["view", "control"], description: "Default view." },
+        ttl_seconds: { type: "integer", description: "60 to 86400." },
+        job_id: { type: "string", description: "A task running on this browser, to watch it." },
+      },
+    },
+  },
+  {
+    name: "limits",
+    description: "The workspace's limits and what each engine supports (engine_features: operating systems, extensions, live view, recording). Free.",
+    inputSchema: { type: "object", properties: {} },
   },
   {
     name: "profile_cookies",
@@ -462,13 +542,14 @@ function browserView(a: any) {
 
 export async function callProfiles(name: string, args: Record<string, any>) {
   try {
-    if (!["list_profiles", "create_profile", "bulk_profiles", "list_extensions", "add_extension", "delete_extension", "list_trashed_profiles", "network_log", "bulk_create_profiles", "bulk_open_profiles", "set_profile_status", "import_profile", "rotate_proxy", "workspace_settings"].includes(name) && !args.profile_id) return fail("profile_id is required");
+    if (!["list_profiles", "create_profile", "bulk_profiles", "list_extensions", "add_extension", "delete_extension", "list_trashed_profiles", "network_log", "bulk_create_profiles", "bulk_open_profiles", "set_profile_status", "import_profile", "rotate_proxy", "workspace_settings", "profile_tags", "bulk_update_profiles", "limits"].includes(name) && !args.profile_id) return fail("profile_id is required");
     switch (name) {
       case "list_profiles": {
         const q = new URLSearchParams();
         if (Number(args.limit) > 0) q.set("limit", String(Math.floor(Number(args.limit))));
         if (args.include_deleted === true) q.set("include_deleted", "true");
-        if (typeof args.tag === "string" && args.tag) q.set("tag", args.tag);
+        for (const k of ["tag", "status_label", "q", "status", "state"]) if (typeof args[k] === "string" && args[k]) q.set(k, args[k]);
+        if (args.include_data_used === true) q.set("include", "data_used");
         if (typeof args.favorite === "boolean") q.set("favorite", String(args.favorite));
         const s = q.toString();
         const body = await apiGet(`/v1/profiles${s ? `?${s}` : ""}`);
@@ -476,13 +557,13 @@ export async function callProfiles(name: string, args: Record<string, any>) {
       }
       case "create_profile": {
         const body: Record<string, unknown> = {};
-        for (const k of ["name", "notes", "tags", "favorite", "country", "os_type", "engine", "captcha", "proxy", "timezone", "languages", "match_exit", "startup", "extensions"]) if (args[k] != null) body[k] = args[k];
+        for (const k of ["name", "notes", "tags", "favorite", "country", "os_type", "engine", "captcha", "proxy", "timezone", "languages", "match_exit", "startup", "extensions", ...SETTING_KEYS, "cores", "device_memory", "initial_url", "status_label", "storage_mode", "proxy_id", "ttl", "until_stopped", "idle_timeout", "record"]) if (args[k] != null) body[k] = args[k];
         return ok(browserView(await apiPost("/v1/profiles", body)));
       }
       case "open_profile": {
         const body: Record<string, unknown> = {};
         if (args.start_url != null) body.initial_url = args.start_url;
-        for (const k of ["ttl", "idle_timeout", "country"]) if (args[k] != null) body[k] = args[k];
+        for (const k of ["ttl", "idle_timeout", "country", "until_stopped", "record"]) if (args[k] != null) body[k] = args[k];
         if (args.restart === true) body.restart = true;
         return ok(browserView(await apiPost(`/v1/profiles/${seg(args.profile_id)}/sessions`, body)));
       }
@@ -509,9 +590,11 @@ export async function callProfiles(name: string, args: Record<string, any>) {
           else return fail("location needs network, proxy_id, none or country");
         }
         if (typeof args.start_page === "string") body.initial_url = args.start_page;
-        for (const k of ["screen_resolution", "webrtc_mode", "geolocation_mode", "geolocation_data", "media_devices_mode", "port_scan_protection", "captcha", "timezone", "startup"]) {
+        for (const k of [...SETTING_KEYS, "captcha", "timezone", "startup", "storage_mode"]) {
           if (typeof args[k] === "string") body[k] = args[k];
         }
+        for (const k of ["cores", "device_memory"]) if (Number.isInteger(args[k])) body[k] = args[k];
+        if (args.status_label !== undefined) body.status_label = args.status_label;
         if (Array.isArray(args.languages)) body.languages = args.languages;
         if (Array.isArray(args.extensions)) body.extensions = args.extensions;
         for (const k of ["match_exit", "reset_location"]) if (typeof args[k] === "boolean") body[k] = args[k];
@@ -528,9 +611,27 @@ export async function callProfiles(name: string, args: Record<string, any>) {
         if (!args.action) return fail("action is required");
         const body: Record<string, unknown> = { ids: args.ids, action: args.action };
         if (Array.isArray(args.tags)) body.tags = args.tags;
+        if (args.permanent === true) body.permanent = true;
         const r = await apiPost("/v1/profiles/bulk", body);
         return ok({ results: r?.results ?? [] });
       }
+      case "get_profile":
+        return ok(profileView(await apiGet(`/v1/profiles/${seg(args.profile_id)}${args.include_deleted === true ? "?include_deleted=true" : ""}`)));
+      case "profile_tags":
+        return ok(await apiGet("/v1/profiles/tags"));
+      case "bulk_update_profiles": {
+        if (!Array.isArray(args.ids) || !args.ids.length) return fail("ids is required (1 to 50 profile ids)");
+        if (!args.settings || typeof args.settings !== "object") return fail("settings is required: an object of the fields to set");
+        const r = await apiPost("/v1/profiles/bulk", { ids: args.ids, action: "update", settings: args.settings });
+        return ok({ results: r?.results ?? [] });
+      }
+      case "profile_live": {
+        const body: Record<string, unknown> = {};
+        for (const k of ["scope", "ttl_seconds", "job_id"]) if (args[k] != null) body[k] = args[k];
+        return ok(await apiPost(`/v1/profiles/${seg(args.profile_id)}/live`, body));
+      }
+      case "limits":
+        return ok(await apiGet("/v1/limits"));
       case "profile_cookies": {
         const q = typeof args.domain === "string" && args.domain ? `?domain=${encodeURIComponent(args.domain)}` : "";
         const r = await apiGet(`/v1/profiles/${seg(args.profile_id)}/cookies${q}`);

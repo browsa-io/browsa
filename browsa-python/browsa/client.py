@@ -771,7 +771,7 @@ class Client:
         initial_url: Optional[str] = None,
         profile_id: Optional[str] = None,
         webhook_url: Optional[str] = None,
-        # Round-4 fingerprint overrides. Forwarded to the burner the
+        # Round-4 fingerprint overrides. Forwarded to the temporary browser the
         # task runs on (POST /v1/agents under the hood). Same accepted
         # values as create_agent().
         screen_resolution: Optional[str] = None,
@@ -1189,7 +1189,7 @@ class Client:
         the previous turn's model, but a BYOK ``llm_api_key`` must be sent
         again on every message (keys are deleted when a task ends), or use
         a hosted tier (llm="browsa", "browsa-fast" or "browsa-smart"). A
-        follow-up on a kept burner pays no browser, only the task's base and
+        follow-up on a kept temporary browser pays no browser, only the task's base and
         step credits. reasoning ("low", "medium" or "high") applies to this
         turn; see create_task().
 
@@ -1253,7 +1253,7 @@ class Client:
     def stop_session(self, session_id: str) -> Session:
         """POST /v1/sessions/:id/stop: cancel a turn still in progress (it
         keeps its browser charge, like any cancel) and stop the browser (a
-        burner is destroyed; a saved-profile session is closed and its cookies
+        temporary browser is destroyed; a saved-profile session is closed and its cookies
         saved). Idempotent. Returns the session after the stop."""
         return Session.from_response(self._t.request("POST", f"/v1/sessions/{session_id}/stop"))
 
@@ -1635,7 +1635,7 @@ class Client:
 
     # ── Quick endpoints (sync or async=true) ──────────────────────────────
     # These don't need an LLM — they're server-side scrape primitives the
-    # platform runs in a fresh burner and returns the result directly.
+    # platform runs in a fresh temporary browser and returns the result directly.
     # Pass async_=True for fire-and-poll (returns a Job envelope you can
     # wait_for_job() on). Without async_, the call blocks server-side
     # until the scrape finishes (~5-30s typical).
@@ -1657,7 +1657,7 @@ class Client:
             idempotency_key: Optional. If provided, the platform dedupes
                     requests with the same (workspace, key) within 24h —
                     a retry returns the cached response without
-                    re-provisioning a burner. Use a UUID per logical
+                    re-provisioning a temporary browser. Use a UUID per logical
                     request to make retries billing-safe.
             wait_until: Optional. "fixed" (default), "load" (the load event) or
                     "stable" (load, then the network and page go quiet;
@@ -1772,7 +1772,7 @@ class Client:
         path = "/v1/quick/crawl" + ("?async=true" if async_ else "")
         return self._t.request("POST", path, body=body, timeout=300.0)
 
-    # ── Agents (burner + persistent) ──────────────────────────────────────
+    # ── Agents (temporary browsers + saved profiles) ──────────────────────────────────────
 
     def create_agent(self, *, ttl: Optional[str] = None, country: Optional[str] = None,
                      persona: Optional[str] = None, os_type: Optional[str] = None,
@@ -1810,7 +1810,7 @@ class Client:
         "firefox" (the Firefox family: no CDP; the answer has
         ``playwright_ws``, connect with Playwright 1.62.x
         ``firefox.connect(playwright_ws, headers={"X-API-Key": key})``).
-        Linux identities only on the Firefox family; the options it cannot
+        the operating systems listed in limits() ``engine_features`` on the Firefox family; the options it cannot
         take are 400 ENGINE_UNSUPPORTED. limits() lists ``engines`` and
         ``engine_features``.
 
@@ -1822,8 +1822,8 @@ class Client:
         after this long with no connection ("10m"; "off" = never).
 
         Mode auto-detection:
-          - if `persona` set + no `ttl` → persistent (vault-synced, monthly)
-          - else → burner (ephemeral, pay-per-call)
+          - if `persona` set + no `ttl` → saved profile (monthly)
+          - else → temporary browser (pay-per-call)
 
         Fingerprint overrides (power-user — leave empty for platform defaults):
           - screen_resolution: "1366x768" | "1920x1080" | "2560x1440" |
@@ -1909,10 +1909,10 @@ class Client:
 
     def open_session(self, agent_id: str, *, ttl: Optional[str] = None,
                      idle_timeout: Optional[str] = None) -> dict:
-        """POST /v1/agents/:id/sessions — open a new session on a
-        persistent agent (returns `cdp_http` bound to a fresh session).
+        """POST /v1/agents/:id/sessions: open a new session on a
+        saved profile (returns `cdp_http` bound to a fresh session).
         ttl: "1h" by default, up to "24h", or "until_stopped" (1 credit an
-        hour). Burner agents already have an implicit session; use their
+        hour). Temporary browsers already have an implicit session; use their
         `cdp_http` (from create_agent or get_agent) for those."""
         body: dict = {}
         if ttl is not None: body["ttl"] = ttl
@@ -1932,7 +1932,7 @@ class Client:
         agent's trust_score (baseline + mode + os + warmup + age + sessions +
         harness signal). Tells you WHY the profile scored what it did and
         which knob to turn to raise it (e.g. add a warmup_recipe, or
-        promote burner → persistent)."""
+        promote a temporary browser to a saved profile)."""
         return self._t.request("GET", f"/v1/agents/{agent_id}/trust")
 
     def detection_signal(self, agent_id: str) -> dict:
@@ -2436,6 +2436,10 @@ class Client:
                        storage_mode: Optional[str] = None,
                        engine: Optional[str] = None,
                        match_exit: Optional[bool] = None,
+                       initial_url: Optional[str] = None,
+                       ttl: Optional[str] = None,
+                       until_stopped: Optional[bool] = None,
+                       record: Optional[bool] = None,
                        idempotency_key: Optional[str] = None,
                        **opts: Any) -> dict:
         """POST /v1/profiles: create a saved profile and open its first
@@ -2461,7 +2465,10 @@ class Client:
         created. ``match_exit=True`` keeps the timezone and languages
         automatic, so they follow the exit at every launch (400 together
         with a pinned ``timezone`` or ``languages``; read only where the exit
-        check is switched on). The older way is create_agent(persona=...)."""
+        check is switched on). ``initial_url`` is the page the first browser opens
+        on, ``ttl`` (e.g. "30m", up to 24h) or ``until_stopped=True`` set how
+        long it runs, ``record=True`` records its screen (Chrome family).
+        The older way is create_agent(persona=...)."""
         body: dict = {}
         for k, v in {
             "name": name, "notes": notes, "country": country, "os_type": os_type,
@@ -2474,7 +2481,8 @@ class Client:
             "tags": tags, "favorite": favorite, "timezone": timezone,
             "languages": languages, "startup": startup, "extensions": extensions,
             "status_label": status_label, "storage_mode": storage_mode,
-            "engine": engine, "match_exit": match_exit,
+            "engine": engine, "match_exit": match_exit, "initial_url": initial_url,
+            "ttl": ttl, "until_stopped": until_stopped, "record": record,
         }.items():
             if v is not None:
                 body[k] = v
@@ -2485,7 +2493,8 @@ class Client:
     def list_profiles(self, *, include_deleted: bool = False, limit: Optional[int] = None,
                       status: Optional[str] = None, tag: Optional[str] = None,
                       favorite: Optional[bool] = None, status_label: Optional[str] = None,
-                      q: Optional[str] = None, include_data_used: bool = False) -> list[dict]:
+                      q: Optional[str] = None, include_data_used: bool = False,
+                      state: Optional[str] = None) -> list[dict]:
         """GET /v1/profiles: the workspace's saved profiles, newest first.
         Deleted ones only with ``include_deleted=True``. ``tag`` keeps the
         profiles carrying that tag (case-insensitive), ``favorite=True`` or
@@ -2496,12 +2505,14 @@ class Client:
         all be in the name or the notes; ``tag:x``, ``status:x`` (the label)
         and ``state:x`` (open, closed, creating, deleted, failed) narrow the
         list. ``include_data_used=True`` adds ``data_used`` to each profile.
-        (list_identities() is the older name and also returns temporary
+        ``state="trashed"`` lists the trash (list_trashed_profiles() does the
+        same). (list_identities() is the older name and also returns temporary
         browsers.)"""
         body = self._t.request("GET", "/v1/profiles", query={
             "limit": limit, "include_deleted": "true" if include_deleted else None, "status": status,
             "tag": tag, "favorite": None if favorite is None else ("true" if favorite else "false"),
-            "status_label": status_label, "q": q, "include": "data_used" if include_data_used else None})
+            "status_label": status_label, "q": q, "include": "data_used" if include_data_used else None,
+            "state": state})
         return list((body or {}).get("agents") or []) if isinstance(body, dict) else []
 
     def profile_tags(self) -> list[dict]:
@@ -2510,9 +2521,18 @@ class Client:
         body = self._t.request("GET", "/v1/profiles/tags")
         return list((body or {}).get("tags") or []) if isinstance(body, dict) else []
 
-    def bulk_profiles(self, ids: list[str], action: str, *, tags: Optional[list[str]] = None) -> list[dict]:
+    def limits(self) -> dict:
+        """GET /v1/limits: the workspace's limits, ``engines`` and what each
+        engine supports (``engine_features``: operating systems in
+        ``os_types``, extensions, live view, recording), and which optional
+        ``features`` are on. Free."""
+        return self._t.request("GET", "/v1/limits")
+
+    def bulk_profiles(self, ids: list[str], action: str, *, tags: Optional[list[str]] = None,
+                      permanent: bool = False) -> list[dict]:
         """POST /v1/profiles/bulk: one action on 1 to 50 saved profiles.
-        ``action`` is "close", "delete" (for good), "tag", "untag" (these two
+        ``action`` is "close", "delete" (to the trash where it is on; ``permanent=True``
+        deletes for good), "tag", "untag" (these two
         need ``tags``), "favorite" or "unfavorite". Returns one
         ``{"id", "ok", "error"?}`` per id, in the order sent: a failure on one
         id does not raise, check ``ok``. For the newer actions see
@@ -2521,6 +2541,8 @@ class Client:
         body: dict = {"ids": list(ids), "action": action}
         if tags is not None:
             body["tags"] = tags
+        if permanent:
+            body["permanent"] = True
         r = self._t.request("POST", "/v1/profiles/bulk", body=body)
         return list((r or {}).get("results") or []) if isinstance(r, dict) else []
 
@@ -2683,9 +2705,11 @@ class Client:
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
         return self._t.request("POST", f"/v1/profiles/{profile_id}/clone", body=body, extra_headers=headers)
 
-    def get_profile(self, profile_id: str) -> dict:
-        """GET /v1/profiles/:id. A temporary browser's id is a NotFoundError."""
-        return self._t.request("GET", f"/v1/profiles/{profile_id}")
+    def get_profile(self, profile_id: str, *, include_deleted: bool = False) -> dict:
+        """GET /v1/profiles/:id. A temporary browser's id is a NotFoundError.
+        ``include_deleted=True`` also reads a deleted profile."""
+        return self._t.request("GET", f"/v1/profiles/{profile_id}",
+                               query={"include_deleted": "true" if include_deleted else None})
 
     def update_profile(self, profile_id: str, *, name: Optional[str] = None,
                        notes: Optional[str] = None, tags: Optional[list[str]] = None,
@@ -2704,6 +2728,8 @@ class Client:
                        languages: Any = None,
                        startup: Optional[str] = None,
                        extensions: Optional[list[str]] = None,
+                       cores: Optional[int] = None,
+                       device_memory: Optional[int] = None,
                        status_label: Any = _UNSET,
                        storage_mode: Optional[str] = None,
                        match_exit: Optional[bool] = None,
@@ -2721,7 +2747,8 @@ class Client:
 
         Change settings: ``initial_url`` (``""`` clears it), ``screen_resolution``,
         ``webrtc_mode``, ``geolocation_mode``, ``geolocation_data``,
-        ``media_devices_mode``, ``port_scan_protection``, ``captcha``,
+        ``media_devices_mode``, ``port_scan_protection``, ``cores`` and
+        ``device_memory`` (as at creation; 0 = automatic), ``captcha``,
         ``timezone`` (IANA name or ``"auto"``), ``languages`` (1 to 6 tags, or
         ``[]``/``"auto"``), ``startup`` (``"start_page"`` or ``"restore"``) and
         ``extensions`` (replaces the list with up to 5 ids from
@@ -2764,7 +2791,8 @@ class Client:
             "geolocation_mode": geolocation_mode, "geolocation_data": geolocation_data,
             "media_devices_mode": media_devices_mode, "port_scan_protection": port_scan_protection,
             "captcha": captcha, "timezone": timezone, "languages": languages, "startup": startup,
-            "extensions": extensions, "match_exit": match_exit, "reset_location": reset_location,
+            "extensions": extensions, "cores": cores, "device_memory": device_memory,
+            "match_exit": match_exit, "reset_location": reset_location,
         }.items():
             if v is not None:
                 body[k] = v
@@ -2888,7 +2916,7 @@ class Client:
         return {"sessions": sessions, "total": body.get("total", len(sessions))}
 
     def profile_live(self, profile_id: str, *, scope: Optional[str] = None,
-                     ttl_seconds: Optional[int] = None) -> dict:
+                     ttl_seconds: Optional[int] = None, job_id: Optional[str] = None) -> dict:
         """POST /v1/profiles/:id/live: a single-use Phantom Live link to the
         profile's open browser: ``{live_url, expires_at, scope, agent_id}``.
         Open one first (open_profile) or it is a 409 NO_OPEN_SESSION."""
@@ -2897,6 +2925,8 @@ class Client:
             body["scope"] = scope
         if ttl_seconds is not None:
             body["ttl_seconds"] = ttl_seconds
+        if job_id is not None:
+            body["job_id"] = job_id
         return self._t.request("POST", f"/v1/profiles/{profile_id}/live", body=body)
 
     def profile_cookies(self, profile_id: str, *, domain: Optional[str] = None) -> dict:
@@ -3414,8 +3444,11 @@ class AsyncClient:
     async def profile_live(self, profile_id: str, **kw: Any) -> dict:
         return await asyncio.to_thread(self._sync.profile_live, profile_id, **kw)
 
-    async def get_profile(self, profile_id: str) -> dict:
-        return await asyncio.to_thread(self._sync.get_profile, profile_id)
+    async def get_profile(self, profile_id: str, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.get_profile, profile_id, **kw)
+
+    async def limits(self) -> dict:
+        return await asyncio.to_thread(self._sync.limits)
 
     async def close_profile(self, profile_id: str) -> dict:
         return await asyncio.to_thread(self._sync.close_profile, profile_id)

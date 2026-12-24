@@ -58,7 +58,7 @@ def client():
 
 
 def test_version():
-    assert browsa.__version__ == "0.20.1"
+    assert browsa.__version__ == "0.21.0"
 
 
 def test_create_profile_settings(http):

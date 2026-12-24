@@ -1,12 +1,11 @@
 // A saved profile keeps its cookies between sessions. The first run creates
 // one and hands it to you to sign in; later runs open a new session on it.
-// A session is ended with DELETE /v1/agents/{id}/sessions, which keeps the profile.
+// closeProfile() ends a session, saves the cookies and keeps the profile.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { Client } from "browsa";
 
 const client = new Client(); // reads BROWSA_API_KEY
-const base = process.env.BROWSA_BASE_URL ?? "https://browsa.io";
 const url = process.argv[2] ?? "https://example.com/";
 const FILE = "identity.json";
 
@@ -14,11 +13,11 @@ let id;
 let session;
 if (existsSync(FILE)) {
   id = JSON.parse(readFileSync(FILE, "utf8")).id;
-  session = await client.openSession(id, { ttl: "15m" }); // 1 credit an hour
+  session = await client.openProfile(id, { ttl: "15m" }); // $0.10 an hour, billed per minute
   console.log("opened a new session on", id);
 } else {
-  // Creating a profile costs 50 credits, then 50 every 30 days.
-  session = await client.createAgent({ mode: "persistent", persona: "saved-login", ttl: "15m", initial_url: url });
+  // A saved profile costs 10 credits ($1.00) when created, then 10 every 30 days.
+  session = await client.createProfile({ name: "saved-login", ttl: "15m", initialUrl: url });
   id = session.id;
   writeFileSync(FILE, JSON.stringify({ id }, null, 2) + "\n");
   console.log("created profile", id, "and saved its id in", FILE);
@@ -35,9 +34,6 @@ try {
   console.log("page:", view.title, view.url);
 } finally {
   // End the session, save the cookies and keep the profile.
-  const res = await fetch(`${base}/v1/agents/${encodeURIComponent(id)}/sessions`, {
-    method: "DELETE",
-    headers: { "X-API-Key": process.env.BROWSA_API_KEY ?? "" },
-  });
-  console.log(res.ok ? "session closed, profile kept" : `could not close the session (HTTP ${res.status})`);
+  await client.closeProfile(id);
+  console.log("session closed, profile kept");
 }

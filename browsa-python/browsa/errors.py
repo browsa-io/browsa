@@ -87,6 +87,11 @@ class ProfileError(APIError):
     - ``PROFILE_IN_USE`` (409): another automated job (a task, a robot row or a
       scrape / extract / auto on the profile) is using it. One automated job
       per profile at a time; nothing is charged. Retry when the other run ends.
+    - ``PROFILE_TRASHED`` (409): the profile is in the trash; restore_profile() first.
+    - ``PROFILE_NOT_TRASHED`` (409): restore_profile() on a profile that is not in the trash.
+    - ``TRASH_EXPIRED`` (410): restore_profile() after ``purge_after``.
+    - ``TOO_MANY_PROFILES``: a bulk call named more profiles than it takes.
+    - ``PROXY_REQUIRED``: the workspace requires a proxy and none was given.
 
     It is an APIError, so ``except APIError`` still catches it."""
 
@@ -94,6 +99,7 @@ class ProfileError(APIError):
 PROFILE_ERROR_CODES = (
     "SESSION_OPEN", "EXIT_CHANGING", "PROXY_NOT_COPYABLE", "NOT_A_SAVED_PROFILE", "NO_OPEN_SESSION",
     "SETTING_FIXED", "EXTENSION_NOT_FOUND", "EXTENSION_LIMIT", "PROFILE_IN_USE",
+    "PROFILE_TRASHED", "PROFILE_NOT_TRASHED", "TRASH_EXPIRED", "TOO_MANY_PROFILES", "PROXY_REQUIRED",
 )
 
 

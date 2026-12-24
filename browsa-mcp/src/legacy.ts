@@ -102,7 +102,7 @@ export const legacyTools = [
           type: "string",
           description:
             "Id of a saved profile (agt_..., from list_identities). If set, reuses that browser " +
-            "profile (cookies, history, fingerprint stay sticky). One job per profile at a time (409 PROFILE_IN_USE). Omit for a fresh burner.",
+            "profile (cookies, history, fingerprint stay sticky). One job per profile at a time (409 PROFILE_IN_USE). Omit for a new temporary browser.",
         },
         secret_ids: {
           type: "array",
@@ -202,7 +202,7 @@ export const legacyTools = [
         idle_timeout: { type: "string", description: "Stop after this long with nothing connected, e.g. \"10m\"; \"off\" = never." },
         country: { type: "string", description: "ISO-2 country, e.g. \"us\". Takes effect only with a proxy." },
         os_type: { type: "string", description: "Operating system the browser presents, e.g. \"macos\", \"windows\"." },
-        engine: { type: "string", enum: ["chrome", "firefox"], description: "\"chrome\" (default): the Chrome family, driven over CDP. \"firefox\": the Firefox family, no CDP: the answer has one socket address for the matching automation client instead of cdp_http. Linux only." },
+        engine: { type: "string", enum: ["chrome", "firefox"], description: "\"chrome\" (default): the Chrome family, driven over CDP. \"firefox\": the Firefox family, no CDP: the answer has one socket address for the matching automation client instead of cdp_http. The operating systems it can present are in limits (engine_features)." },
         captcha: { type: "string", enum: ["auto", "off"], description: "\"auto\" (default): Browsa solves a captcha widget in this browser by itself while you drive it, charged per solve. \"off\": it never touches the browser." },
         match_exit: { type: "boolean", description: "true: timezone and languages stay automatic and follow the exit at every launch." },
         profile_id: {
@@ -302,7 +302,7 @@ export const legacyTools = [
   },
   {
     name: "list_browsers",
-    description: "List this workspace's browsers (burners and saved profiles) with their status.",
+    description: "List this workspace's browsers (temporary browsers and saved profiles) with their status.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -1054,7 +1054,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
         await client.deleteWebhook(args.webhook_id);
         return ok({ deleted: args.webhook_id });
       case "list_identities":
-        // GET /v1/agents also lists recent burners (running, destroyed or
+        // GET /v1/agents also lists recent temporary browsers (running, destroyed or
         // failed); only saved profiles can be passed as profile_id.
         return ok((await client.listIdentities()).filter((a) => a.mode === "persistent"));
       case "create_schedule": {
