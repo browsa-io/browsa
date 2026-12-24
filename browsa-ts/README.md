@@ -96,6 +96,7 @@ Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile 
 | `closeProfile(id)` | `DELETE /v1/profiles/{id}/sessions` |
 | `profileRuns(id, { limit? })` | `GET /v1/profiles/{id}/sessions` |
 | `profileLive(id, { scope?, ttlSeconds?, jobId? })` | `POST /v1/profiles/{id}/live` |
+| `solveProfileCaptcha(id, { type? })` | `POST /v1/profiles/{id}/captcha/solve` |
 | `profileCookies(id, { domain? })` | `GET /v1/profiles/{id}/cookies` |
 | `importProfileCookies(id, cookies \| cookiesTxt)` | `POST /v1/profiles/{id}/cookies` |
 | `listExtensions()` | `GET /v1/extensions` |
@@ -224,6 +225,8 @@ browsa fetch https://example.com --format text --wait-ms 1500 --out page.txt
 browsa browser create --ttl 600                  # prints id, connect and live lines
 browsa browser observe <id>                      # the page as text, one element per line
 browsa browser act <id> '{"action":"click","id":14}'
+browsa browser captcha <id> [--type turnstile]    # solve the captcha on its page (charged when solved)
+browsa profiles captcha <id> [--type turnstile]   # the same on a saved profile's open browser
 browsa browser list
 browsa browser get <id>
 browsa browser stop <id>
@@ -512,6 +515,13 @@ await c.act(b.id, { action: "click", role: "button", name: "Sign in" });
 `status` is `ok`, `failed`, `blocked`, `challenge` or `stale`; none of them throws. `stale` means the ids came from a view the server no longer has (`ids_reset` is true): nothing was done and `text` carries a new view. Both calls are free. Format and actions: <https://browsa.io/docs#agents-observe>.
 
 A captcha Browsa solves in your browser (reCAPTCHA, hCaptcha, Turnstile) is charged per solve, and each one is listed in the browser's `captcha`. `createAgent({ captcha: "off" })` keeps Browsa from touching the browser.
+
+To ask for one solve yourself (on either engine), call `solveCaptcha(id, { type? })`; for a saved profile's open browser, `solveProfileCaptcha(profileId, { type? })`. Without `type` Browsa looks for the captcha on the open pages. A solved captcha is charged (`charged_usd`); a miss comes back as `ok: false` with a `reason`, it does not throw. A solve takes up to about 80 seconds; one at a time per browser (409 `CAPTCHA_BUSY`), and 409 `HELD_BY_HUMAN` (`HeldByHumanError`) while a person controls the browser in the live view.
+
+```ts
+const r = await c.solveCaptcha(b.id, { type: "turnstile" });
+if (!r.ok) console.log(r.reason, r.message);
+```
 
 ### Downloads and Phantom Live
 

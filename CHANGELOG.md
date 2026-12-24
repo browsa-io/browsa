@@ -2,6 +2,11 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.22.0 (npm `browsa` and PyPI `browsa`), 2026-12-24
+
+- New: ask Browsa to solve the captcha on the page of an open browser. npm `browsa`: `solveCaptcha(id, { type? })` (`POST /v1/agents/{id}/captcha/solve`) and `solveProfileCaptcha(id, { type? })` (`POST /v1/profiles/{id}/captcha/solve`). PyPI `browsa`: `solve_captcha(id, type=None)` and `solve_profile_captcha(id, type=None)`, also on `AsyncClient`. They return the attempt (`ok`, `kind`, `reason`, `charged_usd`, ...); a miss is `ok: false`, not an error. Command line: `browsa browser captcha <id>` and `browsa profiles captcha <id>`, each with `--type`.
+- `@browsa/mcp` is unchanged: `act` with `solve_captcha` already works on a browser opened on a saved profile.
+
 ## 0.21.0 (npm `browsa`, PyPI `browsa` and `@browsa/mcp`; `create-browsa-app` 0.1.2), 2026-12-24
 
 - `@browsa/mcp` bug fix: `open` with a profile started a new temporary browser instead of the saved profile (it sent the profile id to the browser endpoint, which ignores it, so an empty paid browser opened and the profile stayed closed). It now opens a session on the saved profile (`POST /v1/profiles/{id}/sessions`), and `close` ends that session (`DELETE /v1/profiles/{id}/sessions`), which saves the profile's cookies and keeps the profile.

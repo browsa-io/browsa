@@ -93,6 +93,7 @@ print(c.limits()["engine_features"])             # what each engine supports
 | `close_profile(profile_id)` | `DELETE /v1/profiles/{id}/sessions` |
 | `profile_runs(profile_id, *, limit=None)` | `GET /v1/profiles/{id}/sessions` |
 | `profile_live(profile_id, *, scope=None, ttl_seconds=None, job_id=None)` | `POST /v1/profiles/{id}/live` |
+| `solve_profile_captcha(profile_id, *, type=None)` | `POST /v1/profiles/{id}/captcha/solve` |
 | `profile_cookies(profile_id, *, domain=None)` | `GET /v1/profiles/{id}/cookies` |
 | `import_profile_cookies(profile_id, cookies)` | `POST /v1/profiles/{id}/cookies` |
 | `list_extensions()` | `GET /v1/extensions` |
@@ -488,6 +489,14 @@ c.act(b["id"], "click", role="button", name="Sign in")
 `status` is `ok`, `failed`, `blocked`, `challenge` or `stale`; none of them raises. `stale` means the ids came from a view the server no longer has (`ids_reset` is true): nothing was done and `text` carries a new view. Both calls are free. Format and actions: <https://browsa.io/docs#agents-observe>.
 
 A captcha Browsa solves in your browser (reCAPTCHA, hCaptcha, Turnstile) is charged per solve, and each one is listed in the browser's `captcha`. `create_agent(captcha="off")` keeps Browsa from touching the browser.
+
+To ask for one solve yourself (on either engine), call `solve_captcha(id, type=None)`; for a saved profile's open browser, `solve_profile_captcha(profile_id, type=None)`. Without `type` Browsa looks for the captcha on the open pages. A solved captcha is charged (`charged_usd`); a miss comes back as `ok` false with a `reason`, it does not raise. A solve takes up to about 80 seconds; one at a time per browser (409 `CAPTCHA_BUSY`), and 409 `HELD_BY_HUMAN` (`HeldByHumanError`) while a person controls the browser in the live view. `AsyncClient` has both.
+
+```python
+r = c.solve_captcha(b["id"], type="turnstile")
+if not r["ok"]:
+    print(r.get("reason"), r.get("message"))
+```
 
 ### Downloads and Phantom Live
 

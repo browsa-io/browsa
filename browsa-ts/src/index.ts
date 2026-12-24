@@ -1827,6 +1827,27 @@ export interface ObserveOptions {
   session?: string;
 }
 
+/** The captcha kinds solveCaptcha() can be told to solve. */
+export type CaptchaSolveType = "recaptcha_v2" | "hcaptcha" | "turnstile" | "image_text" | "press_and_hold" | "slider" | "aws_waf";
+
+/** The attempt solveCaptcha() / solveProfileCaptcha() answers. `ok` false says why in `reason` and `message`. */
+export interface CaptchaSolveResult {
+  ok: boolean;
+  /** The captcha met; empty when the page showed none. */
+  kind: string;
+  /** Set when ok is false: "not_supported", "no_widget", "not_entitled", "no_credits", "spend_limit", "captcha_limit", "captcha_unavailable", "timeout", "rejected", "refused", ... */
+  reason?: string;
+  message?: string;
+  rounds: number;
+  seconds: number;
+  puzzle: boolean;
+  /** US dollars, 3 decimals ("0.000" when nothing was charged). */
+  charged_usd: string;
+  trial?: boolean;
+  trial_left?: number;
+  trial_message?: string;
+}
+
 /** A tab of the browser, as observe() lists it. */
 export interface PageTab {
   id: string;
@@ -3927,6 +3948,24 @@ export class Client {
   }
 
   /**
+   * POST /v1/agents/{id}/captcha/solve: solves the captcha on the page of a
+   * running browser, on both engines, and answers when done (about 80 s at
+   * most). Without `type` Browsa looks for the captcha on the open pages. A
+   * solved captcha is charged (`charged_usd`); a refusal, a miss and a page
+   * with no captcha are not. A miss is `ok: false` with a `reason`, not a
+   * throw. Errors: 400 INVALID_CAPTCHA_TYPE (`allowed_types` in the body),
+   * 409 AGENT_NOT_RUNNING, CAPTCHA_BUSY, ENGINE_UNSUPPORTED or HELD_BY_HUMAN
+   * (HeldByHumanError), 501/502 CAPTCHA_UNAVAILABLE, 502 BROWSER_UNREACHABLE.
+   *
+   *   const r = await c.solveCaptcha(id, { type: "turnstile" });
+   */
+  async solveCaptcha(agentId: string, opts: { type?: CaptchaSolveType } = {}): Promise<CaptchaSolveResult> {
+    return this.request<CaptchaSolveResult>("POST", `/v1/agents/${encodeURIComponent(agentId)}/captcha/solve`, {
+      body: opts.type != null ? { type: opts.type } : {}, timeoutMs: 180_000,
+    });
+  }
+
+  /**
    * POST /v1/agents/{id}/observe: the page of a running browser as compact
    * text for a model, one line per element (`[id] role "name"  state`),
    * inside a token budget. Use the ids with act(). Free.
@@ -4632,6 +4671,13 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     if (opts.ttlSeconds != null) body.ttl_seconds = opts.ttlSeconds;
     if (opts.jobId != null) body.job_id = opts.jobId;
     return this.request<LiveLink>("POST", `/v1/profiles/${encodeURIComponent(profileId)}/live`, { body });
+  }
+
+  /** POST /v1/profiles/{id}/captcha/solve: solveCaptcha() on the profile's open browser. No open session is a 409 AGENT_NOT_RUNNING; an id that is not a profile of this workspace is a 404. */
+  async solveProfileCaptcha(profileId: string, opts: { type?: CaptchaSolveType } = {}): Promise<CaptchaSolveResult> {
+    return this.request<CaptchaSolveResult>("POST", `/v1/profiles/${encodeURIComponent(profileId)}/captcha/solve`, {
+      body: opts.type != null ? { type: opts.type } : {}, timeoutMs: 180_000,
+    });
   }
 
   /**

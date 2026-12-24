@@ -24,7 +24,7 @@
  * (then pipe to jq).
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { Client, BrowsaError, type Job, type Reasoning, type PageAction } from "./index.js";
+import { Client, BrowsaError, type Job, type Reasoning, type PageAction, type CaptchaSolveType, type CaptchaSolveResult } from "./index.js";
 import { VERSION } from "./version.js";
 import { runDoctor } from "./doctor.js";
 
@@ -84,6 +84,7 @@ Drive a Phantom browser:
   browsa browser stop <id>                Stop a browser
   browsa browser observe <id>             Print the page as text, one element per line
   browsa browser act <id> '<json>'        Do one action, e.g. '{"action":"click","id":14}'
+  browsa browser captcha <id> [--type T]  Solve the captcha on its page (charged when solved)
 
 Saved profiles (keep cookies and logins between browsers):
   browsa profiles [list]                  List saved profiles
@@ -120,6 +121,7 @@ Saved profiles (keep cookies and logins between browsers):
   browsa profiles restore <id>            Take one out of the trash
   browsa profiles runs <id> [--limit N]   Its browser sessions, newest first
   browsa profiles live <id> [--control]   Phantom Live link to its open browser
+  browsa profiles captcha <id> [--type T] Solve the captcha on its open browser (charged when solved)
 
 Extensions (the workspace library; attach with profiles update --extensions):
   browsa extensions list                  List them
@@ -162,6 +164,11 @@ function parse(argv: string[]): ParsedArgs {
     }
   }
   return { positional, flags };
+}
+
+function printSolve(r: CaptchaSolveResult, json: boolean) {
+  if (json) return out(r, true);
+  console.log(r.ok ? `solved: ${r.kind} in ${r.seconds}s, charged $${r.charged_usd}` : `not solved: ${r.kind || "no captcha"}${r.reason ? ` (${r.reason})` : ""}${r.message ? `: ${r.message}` : ""}`);
 }
 
 function out(obj: unknown, json: boolean) {
@@ -443,6 +450,10 @@ async function main() {
             if (r.expires_at) console.log(`expires: ${r.expires_at}`);
             return;
           }
+          case "captcha": {
+            const r = await c.solveProfileCaptcha(needId(), typeof args.flags.type === "string" ? { type: args.flags.type as CaptchaSolveType } : {});
+            return printSolve(r, json);
+          }
           case "tags": {
             const r = await c.profileTags();
             if (json) return out(r, true);
@@ -556,7 +567,7 @@ async function main() {
             return;
           }
           default:
-            console.error("error: usage: browsa profiles list|create|get|open|close|rename|notes|delete|runs|live|tags|tag|untag|favorite|unfavorite|clone|location|update|cookies|bulk");
+            console.error("error: usage: browsa profiles list|create|get|open|close|rename|notes|delete|runs|live|captcha|tags|tag|untag|favorite|unfavorite|clone|location|update|cookies|bulk");
             process.exit(2);
         }
       }
@@ -799,8 +810,12 @@ async function main() {
             if (r.text) console.log(r.text);
             return;
           }
+          case "captcha": {
+            const r = await c.solveCaptcha(needId(), typeof args.flags.type === "string" ? { type: args.flags.type as CaptchaSolveType } : {});
+            return printSolve(r, json);
+          }
           default:
-            console.error("error: usage: browsa browser create|list|get|stop|observe|act");
+            console.error("error: usage: browsa browser create|list|get|stop|observe|act|captcha");
             process.exit(2);
         }
       }

@@ -24,7 +24,7 @@ function recorder(answer) {
   return { c, seen };
 }
 
-test("version is 0.21.0", () => assert.equal(VERSION, "0.21.0"));
+test("version is 0.22.0", () => assert.equal(VERSION, "0.22.0"));
 
 test("createProfile sends tags and favorite", async () => {
   const { c, seen } = recorder(() => json({ id: "agt_p1" }, 201));

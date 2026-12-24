@@ -26,7 +26,7 @@ from typing import Any, AsyncIterator, Iterable, Iterator, List, Optional, Union
 
 from . import errors
 from .types import (
-    Job, JobFile, JobStatus, LLMKey, Models, Proxy, ProxyNetwork, Recipe, RecipeRun, RecipeVersion,
+    CaptchaSolveResult, Job, JobFile, JobStatus, LLMKey, Models, Proxy, ProxyNetwork, Recipe, RecipeRun, RecipeVersion,
     Robot, RobotAlert, RobotRun, Schedule, Secret, Session, Webhook,
 )
 from ._version import __version__
@@ -1997,6 +1997,25 @@ class Client:
             seen["tabs"][r["tab"]] = r["session"]
         return r
 
+    def solve_captcha(self, agent_id: str, *, type: Optional[str] = None) -> CaptchaSolveResult:
+        """POST /v1/agents/:id/captcha/solve: solve the captcha on the page
+        of a running browser, on both engines, and answer when done (about
+        80 s at most). Without ``type`` Browsa looks for the captcha on the
+        open pages; ``type`` is one of ``recaptcha_v2``, ``hcaptcha``,
+        ``turnstile``, ``image_text``, ``press_and_hold``, ``slider``,
+        ``aws_waf``.
+
+        Returns ``{ok, kind, reason?, message?, rounds, seconds, puzzle,
+        charged_usd, trial?, trial_left?, trial_message?}``. A solved captcha
+        is charged (``charged_usd``); a refusal, a miss and a page with no
+        captcha are not. A miss is ``ok`` false with a ``reason``, not an
+        exception. Errors: 400 INVALID_CAPTCHA_TYPE (``allowed_types`` in the
+        body), 409 AGENT_NOT_RUNNING, CAPTCHA_BUSY, ENGINE_UNSUPPORTED or
+        HELD_BY_HUMAN (HeldByHumanError), 501/502 CAPTCHA_UNAVAILABLE, 502
+        BROWSER_UNREACHABLE."""
+        body: dict = {} if type is None else {"type": type}
+        return self._t.request("POST", f"/v1/agents/{agent_id}/captcha/solve", body=body, timeout=180.0)
+
     def observe(
         self,
         agent_id: str,
@@ -2929,6 +2948,13 @@ class Client:
             body["job_id"] = job_id
         return self._t.request("POST", f"/v1/profiles/{profile_id}/live", body=body)
 
+    def solve_profile_captcha(self, profile_id: str, *, type: Optional[str] = None) -> CaptchaSolveResult:
+        """POST /v1/profiles/:id/captcha/solve: solve_captcha() on the
+        profile's open browser. No open session is a 409 AGENT_NOT_RUNNING;
+        an id that is not a profile of this workspace is a 404."""
+        body: dict = {} if type is None else {"type": type}
+        return self._t.request("POST", f"/v1/profiles/{profile_id}/captcha/solve", body=body, timeout=180.0)
+
     def profile_cookies(self, profile_id: str, *, domain: Optional[str] = None) -> dict:
         """GET /v1/profiles/:id/cookies: the cookies of the browser open on
         the profile: ``{"cookies": [Cookie, ...], "count": n}``. ``domain``
@@ -3267,6 +3293,12 @@ class AsyncClient:
 
     async def create_live_link(self, agent_id: str, **kw: Any) -> dict:
         return await asyncio.to_thread(self._sync.create_live_link, agent_id, **kw)
+
+    async def solve_captcha(self, agent_id: str, **kw: Any) -> CaptchaSolveResult:
+        return await asyncio.to_thread(self._sync.solve_captcha, agent_id, **kw)
+
+    async def solve_profile_captcha(self, profile_id: str, **kw: Any) -> CaptchaSolveResult:
+        return await asyncio.to_thread(self._sync.solve_profile_captcha, profile_id, **kw)
 
     async def observe(self, agent_id: str, **kw: Any) -> dict:
         return await asyncio.to_thread(self._sync.observe, agent_id, **kw)

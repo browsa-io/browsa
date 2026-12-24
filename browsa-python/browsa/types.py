@@ -615,6 +615,25 @@ class CaptchaAttempt(TypedDict, total=False):
     at: str
 
 
+class CaptchaSolveResult(TypedDict, total=False):
+    """What ``solve_captcha`` and ``solve_profile_captcha`` answer. ``ok``
+    false says why in ``reason`` (not_supported, no_widget, not_entitled,
+    no_credits, spend_limit, captcha_limit, captcha_unavailable, timeout,
+    rejected, refused, ...) and ``message``. ``kind`` is empty when the page
+    showed no captcha. ``charged_usd``: 3 decimals ("0.000" when nothing)."""
+    ok: bool
+    kind: str
+    reason: str
+    message: str
+    rounds: int
+    seconds: float
+    puzzle: bool
+    charged_usd: str
+    trial: bool
+    trial_left: int
+    trial_message: str
+
+
 class BrowserExit(TypedDict):
     """``exit`` on a browser (``get_agent`` / ``create_agent``): where it
     really leaves from. ``source``: "datacenter" (no proxy), "proxy_network"
