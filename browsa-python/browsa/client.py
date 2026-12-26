@@ -2547,6 +2547,41 @@ class Client:
         ``features`` are on. Free."""
         return self._t.request("GET", "/v1/limits")
 
+    def fingerprint_checks(self) -> FingerprintChecks:
+        """GET /v1/fingerprints/checks: what was measured on the live browser
+        engine, per system, detector and exit. Included with browser usage.
+        404 where the fingerprint routes are not switched on."""
+        return self._t.request("GET", "/v1/fingerprints/checks")
+
+    def generate_fingerprints(self, *, os: Optional[str] = None, timezone: Optional[str] = None,
+                              languages: Optional[list[str]] = None, seed: Optional[int] = None,
+                              count: Optional[int] = None) -> list[dict]:
+        """POST /v1/fingerprints/generate: 1 to 20 Linux fingerprints
+        (``count``), reproducible by ``seed``: ``[{"seed": 7, "fingerprint": {...}}]``.
+        Windows and Mac identities are applied at launch, so ``os`` is "linux"
+        only. Included with browser usage."""
+        body = {k: v for k, v in {"os": os, "timezone": timezone, "languages": languages,
+                                  "seed": seed, "count": count}.items() if v is not None}
+        r = self._t.request("POST", "/v1/fingerprints/generate", body=body)
+        return list((r or {}).get("fingerprints") or []) if isinstance(r, dict) else []
+
+    def verified_fingerprint(self, *, os: Optional[str] = None, timezone: Optional[str] = None,
+                             languages: Optional[list[str]] = None) -> dict:
+        """POST /v1/fingerprints/verified: one Linux fingerprint that passed in a
+        real browser on the live engine: ``{seed, fingerprint, verified}``.
+        NotFoundError NO_VERIFIED_FINGERPRINT when none is yet. Included with browser usage."""
+        body = {k: v for k, v in {"os": os, "timezone": timezone, "languages": languages}.items() if v is not None}
+        return self._t.request("POST", "/v1/fingerprints/verified", body=body)
+
+    def upgrade_profile_identity(self, profile_id: str) -> IdentityUpgrade:
+        """POST /v1/profiles/:id/identity/upgrade: a saved Windows profile made
+        before 2026-12-25 21:57 UTC wears the current Windows identity from its
+        next launch (``identity_upgrade_available`` says when this succeeds).
+        Cookies and settings stay. Included with browser usage. ProfileError
+        NOT_WINDOWS, NOT_CHROME_FAMILY, ALREADY_CURRENT or SESSION_OPEN (close
+        the browser first)."""
+        return self._t.request("POST", f"/v1/profiles/{_q(profile_id)}/identity/upgrade")
+
     def bulk_profiles(self, ids: list[str], action: str, *, tags: Optional[list[str]] = None,
                       permanent: bool = False) -> list[dict]:
         """POST /v1/profiles/bulk: one action on 1 to 50 saved profiles.
@@ -3481,6 +3516,18 @@ class AsyncClient:
 
     async def limits(self) -> dict:
         return await asyncio.to_thread(self._sync.limits)
+
+    async def fingerprint_checks(self) -> FingerprintChecks:
+        return await asyncio.to_thread(self._sync.fingerprint_checks)
+
+    async def generate_fingerprints(self, **kw: Any) -> list[dict]:
+        return await asyncio.to_thread(self._sync.generate_fingerprints, **kw)
+
+    async def verified_fingerprint(self, **kw: Any) -> dict:
+        return await asyncio.to_thread(self._sync.verified_fingerprint, **kw)
+
+    async def upgrade_profile_identity(self, profile_id: str) -> IdentityUpgrade:
+        return await asyncio.to_thread(self._sync.upgrade_profile_identity, profile_id)
 
     async def close_profile(self, profile_id: str) -> dict:
         return await asyncio.to_thread(self._sync.close_profile, profile_id)

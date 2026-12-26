@@ -85,8 +85,8 @@ print(c.limits()["engine_features"])             # what each engine supports
 | `profile_tags()` | `GET /v1/profiles/tags` |
 | `bulk_profiles(ids, action, *, tags=None, permanent=False)` | `POST /v1/profiles/bulk` |
 | `clone_profile(profile_id, *, name=None, tags=None, proxy=..., proxy_id=None)` | `POST /v1/profiles/{id}/clone` |
-| `get_profile(profile_id, *, include_deleted=False)` |
-| `limits()` | `GET /v1/limits` | `GET /v1/profiles/{id}` |
+| `get_profile(profile_id, *, include_deleted=False)` | `GET /v1/profiles/{id}` |
+| `limits()` | `GET /v1/limits` |
 | `update_profile(profile_id, *, name=None, notes=None, tags=None, favorite=None, proxy=..., proxy_id=None, country=None, initial_url=None, screen_resolution=None, webrtc_mode=None, geolocation_mode=None, geolocation_data=None, media_devices_mode=None, port_scan_protection=None, captcha=None, timezone=None, languages=None, startup=None, extensions=None, match_exit=None, reset_location=None)` | `PATCH /v1/profiles/{id}` |
 | `delete_profile(profile_id, *, permanent=False)` | `DELETE /v1/profiles/{id}` |
 | `open_profile(profile_id, *, start_url=None, country=None, ttl=None, until_stopped=False, idle_timeout=None, restart=False)` | `POST /v1/profiles/{id}/sessions` |
@@ -94,11 +94,17 @@ print(c.limits()["engine_features"])             # what each engine supports
 | `profile_runs(profile_id, *, limit=None)` | `GET /v1/profiles/{id}/sessions` |
 | `profile_live(profile_id, *, scope=None, ttl_seconds=None, job_id=None)` | `POST /v1/profiles/{id}/live` |
 | `solve_profile_captcha(profile_id, *, type=None)` | `POST /v1/profiles/{id}/captcha/solve` |
+| `upgrade_profile_identity(profile_id)` | `POST /v1/profiles/{id}/identity/upgrade` |
+| `fingerprint_checks()` | `GET /v1/fingerprints/checks` |
+| `generate_fingerprints(*, os=None, timezone=None, languages=None, seed=None, count=None)` | `POST /v1/fingerprints/generate` |
+| `verified_fingerprint(*, os=None, timezone=None, languages=None)` | `POST /v1/fingerprints/verified` |
 | `profile_cookies(profile_id, *, domain=None)` | `GET /v1/profiles/{id}/cookies` |
 | `import_profile_cookies(profile_id, cookies)` | `POST /v1/profiles/{id}/cookies` |
 | `list_extensions()` | `GET /v1/extensions` |
 | `add_extension(*, store_url=None, file=None, filename=None)` | `POST /v1/extensions` |
 | `delete_extension(extension_id)` | `DELETE /v1/extensions/{id}` |
+
+Real-device fingerprints are included with browser usage. Every new browser wears an identity that reads as a real device on Linux, Mac and Windows. A saved Windows profile made before 2026-12-25 21:57 UTC keeps its older identity until you call `upgrade_profile_identity(profile_id)` (close its browser first); the new identity applies at its next launch, and `identity_upgrade_available` on the profile says when the call would succeed. Refusals raise `ProfileError` with `NOT_WINDOWS`, `NOT_CHROME_FAMILY`, `ALREADY_CURRENT` or `SESSION_OPEN`. `fingerprint_checks()` shows what was measured on the live browser engine; `generate_fingerprints()` and `verified_fingerprint()` hand out Linux fingerprints (Windows and Mac identities are applied at launch).
 
 ## Captcha hand-off
 

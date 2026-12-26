@@ -1621,6 +1621,8 @@ export interface ProfileFields {
   storage_mode?: ProfileStorageMode;
   /** From getProfile(); from listProfiles() only with `includeDataUsed`. Unset where the API does not send it. */
   data_used?: ProfileDataUsed;
+  /** true when upgradeProfileIdentity() would succeed: a Windows Chrome family profile made before 2026-12-25 21:57 UTC, not upgraded yet. Unset where the API does not send it. */
+  identity_upgrade_available?: boolean;
 }
 
 /** A saved profile as the API returns it. */
@@ -1825,6 +1827,61 @@ export interface ObserveOptions {
   json?: boolean;
   /** The view session to check against. Default: the last one this client saw; "" sends none. */
   session?: string;
+}
+
+/** One group of fingerprintChecks(): what was measured on the live engine for one system, detector and exit. */
+export interface FingerprintCheck {
+  os: "linux" | "windows" | "macos";
+  /** The detection vendor, e.g. "fingerprint". */
+  detector: string;
+  /** "home" (a residential address) or "datacenter". */
+  exit: string;
+  runs: number;
+  /** Runs read as a real device (not tampered, not a virtual machine). */
+  passed: number;
+  /** Highest over the runs; absent when no run reported one. */
+  virtual_machine_score_max?: number;
+  tampering_score_max?: number;
+  last_checked_at: string;
+}
+
+/** What fingerprintChecks() returns. */
+export interface FingerprintChecks {
+  /** The browser engine the checks were run on, e.g. "159-v27". */
+  engine: string;
+  /** Empty when nothing was measured on this engine yet. */
+  checks: FingerprintCheck[];
+}
+
+/** Options of generateFingerprints() and verifiedFingerprint(). Windows and Mac identities are applied at launch, so os is "linux" only. */
+export interface FingerprintOptions {
+  os?: "linux";
+  /** IANA name, e.g. "Europe/Berlin". */
+  timezone?: string;
+  /** At most 8, e.g. ["de-DE", "de"]. */
+  languages?: string[];
+}
+
+/** A generated fingerprint in its public form; the same seed gives the same fingerprint. */
+export interface GeneratedFingerprint {
+  seed: number;
+  fingerprint: Record<string, any>;
+}
+
+/** What verifiedFingerprint() returns: a fingerprint that passed in a real browser on the live engine. */
+export interface VerifiedFingerprint extends GeneratedFingerprint {
+  verified: {
+    engine: string;
+    generator_version: number;
+    checks: { detector: string; passes: number; last_judged_at: string }[];
+  };
+}
+
+/** What upgradeProfileIdentity() returns. */
+export interface IdentityUpgrade {
+  id: string;
+  identity: "windows-laptop";
+  applies: "next_launch";
 }
 
 /** The captcha kinds solveCaptcha() can be told to solve. */
@@ -4341,6 +4398,33 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
   /** GET /v1/limits: the workspace's limits, `engines` and what each engine supports (`engine_features`), and which optional `features` are on. Free. */
   async limits(): Promise<Limits> {
     return this.request("GET", "/v1/limits");
+  }
+
+  /** GET /v1/fingerprints/checks: what was measured on the live browser engine, per system, detector and exit. Included with browser usage. 404 where the fingerprint routes are not switched on, 503 NOT_CONFIGURED without an engine. */
+  async fingerprintChecks(): Promise<FingerprintChecks> {
+    return this.request("GET", "/v1/fingerprints/checks");
+  }
+
+  /** POST /v1/fingerprints/generate: 1 to 20 Linux fingerprints (`count`), reproducible by `seed`. Included with browser usage. */
+  async generateFingerprints(opts: FingerprintOptions & { seed?: number; count?: number } = {}): Promise<GeneratedFingerprint[]> {
+    const r = await this.request<{ fingerprints?: GeneratedFingerprint[] }>("POST", "/v1/fingerprints/generate", { body: { ...opts } });
+    return r.fingerprints || [];
+  }
+
+  /** POST /v1/fingerprints/verified: one Linux fingerprint that passed in a real browser on the live engine, with its checks. 404 NO_VERIFIED_FINGERPRINT when none is verified yet. Included with browser usage. */
+  async verifiedFingerprint(opts: FingerprintOptions = {}): Promise<VerifiedFingerprint> {
+    return this.request("POST", "/v1/fingerprints/verified", { body: { ...opts } });
+  }
+
+  /**
+   * POST /v1/profiles/{id}/identity/upgrade: a saved Windows profile made before
+   * 2026-12-25 21:57 UTC wears the current Windows identity from its next launch
+   * (`identity_upgrade_available` says when this succeeds). Cookies and settings stay.
+   * Included with browser usage. 409 NOT_WINDOWS, NOT_CHROME_FAMILY, ALREADY_CURRENT or
+   * SESSION_OPEN (close the browser first).
+   */
+  async upgradeProfileIdentity(profileId: string): Promise<IdentityUpgrade> {
+    return this.request("POST", `/v1/profiles/${encodeURIComponent(profileId)}/identity/upgrade`);
   }
 
   /** GET /v1/profiles/tags: every tag on an existing saved profile, with how many profiles carry it, sorted by tag. */

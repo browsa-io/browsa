@@ -2,6 +2,13 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.23.0 (npm `browsa` and PyPI `browsa`), 2026-12-26
+
+- New: real-device fingerprints, included with browser usage. npm `browsa`: `fingerprintChecks()` (`GET /v1/fingerprints/checks`, what was measured on the live browser engine per system, detector and exit), `generateFingerprints(opts)` and `verifiedFingerprint(opts)` (`POST /v1/fingerprints/generate` and `/verified`, Linux only: Windows and Mac identities are applied at launch), `upgradeProfileIdentity(id)` (`POST /v1/profiles/{id}/identity/upgrade`: a saved Windows profile made before 2026-12-25 21:57 UTC wears the current Windows identity from its next launch). PyPI `browsa`: `fingerprint_checks()`, `generate_fingerprints(...)`, `verified_fingerprint(...)`, `upgrade_profile_identity(profile_id)`, also on `AsyncClient`. Types: TypeScript `FingerprintChecks`, `FingerprintCheck`, `GeneratedFingerprint`, `VerifiedFingerprint`, `IdentityUpgrade`; Python `FingerprintChecks`, `FingerprintCheck`, `IdentityUpgrade`.
+- Profiles carry `identity_upgrade_available` (true when the upgrade would succeed). New profile error codes: `NOT_WINDOWS`, `NOT_CHROME_FAMILY`, `ALREADY_CURRENT` (`ProfileError`).
+- `@browsa/mcp` is unchanged.
+- No breaking change.
+
 ## 0.22.0 (npm `browsa` and PyPI `browsa`), 2026-12-24
 
 - New: ask Browsa to solve the captcha on the page of an open browser. npm `browsa`: `solveCaptcha(id, { type? })` (`POST /v1/agents/{id}/captcha/solve`) and `solveProfileCaptcha(id, { type? })` (`POST /v1/profiles/{id}/captcha/solve`). PyPI `browsa`: `solve_captcha(id, type=None)` and `solve_profile_captcha(id, type=None)`, also on `AsyncClient`. They return the attempt (`ok`, `kind`, `reason`, `charged_usd`, ...); a miss is `ok: false`, not an error. Command line: `browsa browser captcha <id>` and `browsa profiles captcha <id>`, each with `--type`.

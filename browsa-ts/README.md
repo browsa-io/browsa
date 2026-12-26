@@ -97,11 +97,17 @@ Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile 
 | `profileRuns(id, { limit? })` | `GET /v1/profiles/{id}/sessions` |
 | `profileLive(id, { scope?, ttlSeconds?, jobId? })` | `POST /v1/profiles/{id}/live` |
 | `solveProfileCaptcha(id, { type? })` | `POST /v1/profiles/{id}/captcha/solve` |
+| `upgradeProfileIdentity(id)` | `POST /v1/profiles/{id}/identity/upgrade` |
+| `fingerprintChecks()` | `GET /v1/fingerprints/checks` |
+| `generateFingerprints({ os?, timezone?, languages?, seed?, count? })` | `POST /v1/fingerprints/generate` |
+| `verifiedFingerprint({ os?, timezone?, languages? })` | `POST /v1/fingerprints/verified` |
 | `profileCookies(id, { domain? })` | `GET /v1/profiles/{id}/cookies` |
 | `importProfileCookies(id, cookies \| cookiesTxt)` | `POST /v1/profiles/{id}/cookies` |
 | `listExtensions()` | `GET /v1/extensions` |
 | `addExtension({ storeUrl } \| { file, filename? })` | `POST /v1/extensions` |
 | `deleteExtension(id)` | `DELETE /v1/extensions/{id}` |
+
+Real-device fingerprints are included with browser usage. Every new browser wears an identity that reads as a real device on Linux, Mac and Windows. A saved Windows profile made before 2026-12-25 21:57 UTC keeps its older identity until you call `upgradeProfileIdentity(id)` (close its browser first); the new identity applies at its next launch, and `identity_upgrade_available` on the profile says when the call would succeed. Refusals throw `ProfileError` with `NOT_WINDOWS`, `NOT_CHROME_FAMILY`, `ALREADY_CURRENT` or `SESSION_OPEN`. `fingerprintChecks()` shows what was measured on the live browser engine; `generateFingerprints()` and `verifiedFingerprint()` hand out Linux fingerprints (Windows and Mac identities are applied at launch).
 
 ## Captcha hand-off
 

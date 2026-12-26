@@ -41,7 +41,7 @@ export class NotFoundError extends BrowsaError { constructor(...a: ConstructorPa
 export class TimeoutError extends BrowsaError { constructor(...a: ConstructorParameters<typeof BrowsaError>) { super(...a); this.name = "TimeoutError"; } }
 
 /** Codes of the saved-profile conflicts, see ProfileError. */
-export const PROFILE_ERROR_CODES = ["SESSION_OPEN", "EXIT_CHANGING", "PROXY_NOT_COPYABLE", "NOT_A_SAVED_PROFILE", "NO_OPEN_SESSION", "SETTING_FIXED", "EXTENSION_NOT_FOUND", "EXTENSION_LIMIT", "PROFILE_IN_USE", "PROFILE_TRASHED", "PROFILE_NOT_TRASHED", "TRASH_EXPIRED", "TOO_MANY_PROFILES", "PROXY_REQUIRED"] as const;
+export const PROFILE_ERROR_CODES = ["SESSION_OPEN", "EXIT_CHANGING", "PROXY_NOT_COPYABLE", "NOT_A_SAVED_PROFILE", "NO_OPEN_SESSION", "SETTING_FIXED", "EXTENSION_NOT_FOUND", "EXTENSION_LIMIT", "PROFILE_IN_USE", "PROFILE_TRASHED", "PROFILE_NOT_TRASHED", "TRASH_EXPIRED", "TOO_MANY_PROFILES", "PROXY_REQUIRED", "NOT_WINDOWS", "NOT_CHROME_FAMILY", "ALREADY_CURRENT"] as const;
 export type ProfileErrorCode = typeof PROFILE_ERROR_CODES[number];
 /**
  * A saved-profile conflict. `code` is one of:
@@ -60,6 +60,7 @@ export type ProfileErrorCode = typeof PROFILE_ERROR_CODES[number];
  * - `TRASH_EXPIRED` (410): restoreProfile() after `purge_after`.
  * - `TOO_MANY_PROFILES`: a bulk call named more profiles than it takes.
  * - `PROXY_REQUIRED`: the workspace requires a proxy and none was given.
+ * - `NOT_WINDOWS`, `NOT_CHROME_FAMILY`, `ALREADY_CURRENT` (409): upgradeProfileIdentity() on a profile that has no newer identity to move to.
  * It is an APIError, so `instanceof APIError` still matches.
  */
 export class ProfileError extends APIError { constructor(...a: ConstructorParameters<typeof BrowsaError>) { super(...a); this.name = "ProfileError"; } }

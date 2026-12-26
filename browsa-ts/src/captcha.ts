@@ -58,7 +58,9 @@ export type RecognitionTaskType = "ImageToTextTask" | "ReCaptchaV2Classification
   // GET /types says which types are live now (34 live on 2026-12-22; ArCaptchaTask is in the list but off)
   | "GeeTestGridTask" | "GeeTestIconTask" | "GeeTestNineTask" | "GeeTestShapeTask" | "SliderGapTask"
   | "TileSwapTask" | "JigsawTask" | "MtCaptchaTask" | "CyberSiaraTask" | "AudioTask" | "HCaptchaTask"
-  | "LeminTask" | "ArCaptchaTask" | "YandexTextTask";   // LeminTask is live; ArCaptchaTask is off (1 of 4 accepted)
+  | "LeminTask" | "ArCaptchaTask" | "YandexTextTask"   // LeminTask is live; ArCaptchaTask is off (1 of 4 accepted)
+  | "ProsopoImageTask" | "ProsopoSlideTask" | "GeeTestWordTask"   // built, off until measured
+  | "FunCaptchaClassification";
 export type TokenTaskType =
   | "ReCaptchaV2TaskProxyLess" | "ReCaptchaV2Task"
   | "ReCaptchaV2EnterpriseTaskProxyLess" | "ReCaptchaV2EnterpriseTask"
@@ -79,6 +81,7 @@ export const CAPTCHA_TASK_TYPES: CaptchaTaskType[] = [
   "GeeTestGridTask", "GeeTestIconTask", "GeeTestNineTask", "GeeTestShapeTask", "SliderGapTask",
   "TileSwapTask", "JigsawTask", "MtCaptchaTask", "CyberSiaraTask", "AudioTask", "HCaptchaTask",
   "LeminTask", "ArCaptchaTask", "YandexTextTask",
+  "ProsopoImageTask", "ProsopoSlideTask", "GeeTestWordTask", "FunCaptchaClassification",
   "ReCaptchaV2TaskProxyLess", "ReCaptchaV2Task", "ReCaptchaV2EnterpriseTaskProxyLess", "ReCaptchaV2EnterpriseTask",
   "ReCaptchaV3TaskProxyLess", "ReCaptchaV3Task", "ReCaptchaV3EnterpriseTaskProxyLess", "ReCaptchaV3EnterpriseTask",
   "AntiTurnstileTaskProxyLess", "AntiTurnstileTask", "AntiCloudflareTask",

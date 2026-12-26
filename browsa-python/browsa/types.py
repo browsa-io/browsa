@@ -634,6 +634,35 @@ class CaptchaSolveResult(TypedDict, total=False):
     trial_message: str
 
 
+class FingerprintCheck(TypedDict, total=False):
+    """One group of ``fingerprint_checks()``: what was measured on the live engine for one
+    ``os`` ("linux", "windows", "macos"), ``detector`` and ``exit`` ("home" = a residential
+    address, "datacenter"). ``passed`` of ``runs`` were read as a real device. The scores are
+    the highest over the runs and absent when no run reported one."""
+    os: str
+    detector: str
+    exit: str
+    runs: int
+    passed: int
+    virtual_machine_score_max: float
+    tampering_score_max: float
+    last_checked_at: str
+
+
+class FingerprintChecks(TypedDict):
+    """What ``fingerprint_checks()`` answers: the ``engine`` and its ``checks`` (empty when none)."""
+    engine: str
+    checks: list
+
+
+class IdentityUpgrade(TypedDict):
+    """What ``upgrade_profile_identity()`` answers:
+    ``{"id": ..., "identity": "windows-laptop", "applies": "next_launch"}``."""
+    id: str
+    identity: str
+    applies: str
+
+
 class BrowserExit(TypedDict):
     """``exit`` on a browser (``get_agent`` / ``create_agent``): where it
     really leaves from. ``source``: "datacenter" (no proxy), "proxy_network"
@@ -839,7 +868,8 @@ class ProfileFields(TypedDict, total=False):
     ``get_profile()``, ``used_by`` (ProfileUsedBy). Also optional:
     ``status_label`` (a label of your own, None when unset), ``storage_mode``
     ("keep" or "clear_on_close") and ``data_used`` (ProfileDataUsed; from
-    ``list_profiles()`` only with ``include_data_used=True``)."""
+    ``list_profiles()`` only with ``include_data_used=True``). ``identity_upgrade_available``:
+    ``upgrade_profile_identity()`` would succeed (an old Windows Chrome family profile)."""
     kind: str
     name: str
     notes: str
@@ -864,6 +894,7 @@ class ProfileFields(TypedDict, total=False):
     status_label: Optional[str]
     storage_mode: str
     data_used: ProfileDataUsed
+    identity_upgrade_available: bool
     engine: str
     playwright_ws: str
 
