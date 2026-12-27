@@ -104,6 +104,8 @@ print(c.limits()["engine_features"])             # what each engine supports
 | `add_extension(*, store_url=None, file=None, filename=None)` | `POST /v1/extensions` |
 | `delete_extension(extension_id)` | `DELETE /v1/extensions/{id}` |
 
+**Phone identity.** `create_agent(os_type="android")` and `create_profile(os_type="android")` give a browser that presents itself as Chrome on a real Android phone: one of 9 models drawn automatically (Android 13 to 15), touch input, phone screen. A saved profile keeps its phone. Chrome family only (the Firefox family answers 400), `screen_resolution` does not apply, the model cannot be chosen, and it is a phone browser: it does not run Android apps.
+
 Real-device fingerprints are included with browser usage. Every new browser wears an identity that reads as a real device on Linux, Mac and Windows. A saved Windows profile made before 2026-12-25 21:57 UTC keeps its older identity until you call `upgrade_profile_identity(profile_id)` (close its browser first); the new identity applies at its next launch, and `identity_upgrade_available` on the profile says when the call would succeed. Refusals raise `ProfileError` with `NOT_WINDOWS`, `NOT_CHROME_FAMILY`, `ALREADY_CURRENT` or `SESSION_OPEN`. `fingerprint_checks()` shows what was measured on the live browser engine; `generate_fingerprints()` and `verified_fingerprint()` hand out Linux fingerprints (Windows and Mac identities are applied at launch).
 
 ## Captcha hand-off

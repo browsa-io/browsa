@@ -2,6 +2,13 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.24.0 (npm `browsa` and PyPI `browsa`) and `@browsa/mcp` 0.22.0, 2026-12-27
+
+- New: phone identity. `osType: "android"` (Python `os_type="android"`) on `createAgent` / `createProfile` (`create_agent` / `create_profile`) gives a browser that presents itself as Chrome on a real Android phone: one of 9 models drawn automatically, Android 13 to 15, touch, phone screen. A saved profile keeps its phone. Limits: Chrome family only (the Firefox family answers 400), `screenResolution` does not apply, the model cannot be chosen, and it is a phone browser: it does not run Android apps. The SDKs pass the value through; the API does the check.
+- `@browsa/mcp` 0.22.0: the `os_type` input of `create_profile`, `open` and the legacy browser tools lists `"android"` with the same limits.
+- n8n node: the Operating System option gains Android (Phone).
+- No breaking change.
+
 ## 0.23.0 (npm `browsa` and PyPI `browsa`), 2026-12-26
 
 - New: real-device fingerprints, included with browser usage. npm `browsa`: `fingerprintChecks()` (`GET /v1/fingerprints/checks`, what was measured on the live browser engine per system, detector and exit), `generateFingerprints(opts)` and `verifiedFingerprint(opts)` (`POST /v1/fingerprints/generate` and `/verified`, Linux only: Windows and Mac identities are applied at launch), `upgradeProfileIdentity(id)` (`POST /v1/profiles/{id}/identity/upgrade`: a saved Windows profile made before 2026-12-25 21:57 UTC wears the current Windows identity from its next launch). PyPI `browsa`: `fingerprint_checks()`, `generate_fingerprints(...)`, `verified_fingerprint(...)`, `upgrade_profile_identity(profile_id)`, also on `AsyncClient`. Types: TypeScript `FingerprintChecks`, `FingerprintCheck`, `GeneratedFingerprint`, `VerifiedFingerprint`, `IdentityUpgrade`; Python `FingerprintChecks`, `FingerprintCheck`, `IdentityUpgrade`.

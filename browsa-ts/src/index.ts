@@ -678,6 +678,7 @@ export interface CreateTaskOptions {
   framework?: string;
   llmBaseUrl?: string;
   country?: string;
+  /** Operating system the browser presents: "linux" (default), "macos", "windows" or "android" (Chrome on a real Android phone: one of 9 models drawn automatically, Android 13 to 15, touch, phone screen; a saved profile keeps its phone). "android" needs the Chrome family (the Firefox family answers 400), ignores screenResolution, and is a phone browser: it does not run Android apps. */
   osType?: string;
   maxSteps?: number;
   /**
@@ -696,7 +697,7 @@ export interface CreateTaskOptions {
    * The engine of the task's own browser: "chrome" (default) or "firefox"
    * (the Firefox family). A task on profileId runs on that profile's engine.
    * On the Firefox family recordRecipe, keepBrowser, keepOpen, the
-   * fingerprint options and an osType other than linux are 400
+   * fingerprint options and an osType other than linux or android are 400
    * ENGINE_UNSUPPORTED, before anything is charged.
    */
   engine?: Engine;
@@ -1669,6 +1670,7 @@ export interface CreateProfileOptions {
   untilStopped?: boolean;
   /** true: record the first session's screen (Chrome family). */
   record?: boolean;
+  /** Operating system the browser presents: "linux" (default), "macos", "windows" or "android" (Chrome on a real Android phone: one of 9 models drawn automatically, Android 13 to 15, touch, phone screen; a saved profile keeps its phone). "android" needs the Chrome family (the Firefox family answers 400), ignores screenResolution, and is a phone browser: it does not run Android apps. */
   osType?: string; ja3Profile?: string;
   screenResolution?: string; webrtcMode?: string;
   /** CPU cores a page reads: 4, 6, 8, 12, 16, 20, 24 or 32. Not for macOS or the Firefox family. */
@@ -3833,6 +3835,7 @@ export class Client {
     /** Sent as Idempotency-Key so a retry after a timeout cannot make a second browser. A random one is used when you leave it out. */
     idempotencyKey?: string;
     ttl?: string; country?: string; persona?: string; idleTimeout?: string;
+    /** Operating system the browser presents: "linux" (default), "macos", "windows" or "android" (Chrome on a real Android phone: one of 9 models drawn automatically, Android 13 to 15, touch, phone screen; a saved profile keeps its phone). "android" needs the Chrome family (the Firefox family answers 400), ignores screenResolution, and is a phone browser: it does not run Android apps. */
     osType?: string; ja3Profile?: string;
     screenResolution?: string; webrtcMode?: string;
     /** CPU cores a page reads: 4, 6, 8, 12, 16, 20, 24 or 32. Not for macOS or the Firefox family. */

@@ -228,7 +228,7 @@ A tool name works too (`BROWSA_MCP_TOOLS=run_task,credits`). A leading `-` takes
 
 ### Saved profiles
 
-A saved profile is a browser that keeps its cookies, logins and fingerprint between sessions: log in once, and every later browser on it starts logged in. The tools are in the `profiles` group, so they are not in the default ten (`BROWSA_MCP_TOOLS=profiles`).
+A saved profile is a browser that keeps its cookies, logins and fingerprint between sessions: log in once, and every later browser on it starts logged in. The tools are in the `profiles` group, so they are not in the default ten (`BROWSA_MCP_TOOLS=profiles`). `os_type: "android"` gives a profile (or a temporary browser) Chrome on a real Android phone, one of 9 models, kept by the profile; Chrome family only, `screen_resolution` does not apply, and it does not run Android apps.
 
 | Tool | Does |
 |---|---|

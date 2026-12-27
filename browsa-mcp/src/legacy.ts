@@ -201,7 +201,7 @@ export const legacyTools = [
         ttl: { type: "string", description: "How long to keep it, e.g. \"5m\", \"1h\", \"8h\" (up to 24h) or \"until_stopped\". Default 10m. Over 1h needs purchased credits." },
         idle_timeout: { type: "string", description: "Stop after this long with nothing connected, e.g. \"10m\"; \"off\" = never." },
         country: { type: "string", description: "ISO-2 country, e.g. \"us\". Takes effect only with a proxy." },
-        os_type: { type: "string", description: "Operating system the browser presents, e.g. \"macos\", \"windows\"." },
+        os_type: { type: "string", description: "Operating system the browser presents, e.g. \"macos\", \"windows\", \"android\" (Chrome on a real Android phone, one of 9 models; Chrome family only, ignores screen resolution, no Android apps)." },
         engine: { type: "string", enum: ["chrome", "firefox"], description: "\"chrome\" (default): the Chrome family, driven over CDP. \"firefox\": the Firefox family, no CDP: the answer has one socket address for the matching automation client instead of cdp_http. The operating systems it can present are in limits (engine_features)." },
         captcha: { type: "string", enum: ["auto", "off"], description: "\"auto\" (default): Browsa solves a captcha widget in this browser by itself while you drive it, charged per solve. \"off\": it never touches the browser." },
         match_exit: { type: "boolean", description: "true: timezone and languages stay automatic and follow the exit at every launch." },

@@ -800,7 +800,7 @@ class Client:
         the Chrome family) or "firefox" (the Firefox family). A task on
         profile_id runs on that profile's engine. On the Firefox family
         record_recipe, keep_browser, keep_open, the fingerprint options and
-        an os_type other than linux are 400 ENGINE_UNSUPPORTED, before
+        an os_type other than linux or android are 400 ENGINE_UNSUPPORTED, before
         anything is charged.
 
         Which LLM key the task uses, first match wins:
@@ -1835,6 +1835,13 @@ class Client:
           - media_devices_mode: "masked" | "real"
           - port_scan_protection: "masked" | "real"
 
+        os_type: "linux" (default), "macos", "windows" or "android" (Chrome
+        on a real Android phone: one of 9 models drawn automatically,
+        Android 13 to 15, touch, phone screen; a saved profile keeps its
+        phone). "android" needs the Chrome family (the Firefox family
+        answers 400), ignores screen_resolution, and is a phone browser: it
+        does not run Android apps.
+
         Mismatched combinations (e.g. mobile resolution + os_type=MACOS)
         will return a non-fatal `warnings` array in the fingerprint
         preview AND may lower the agent's trust score.
@@ -2467,7 +2474,8 @@ class Client:
         30 days. ``name`` (up to 80 characters) and ``notes`` (up to 1500)
         can be changed later with update_profile(). ``tags`` (up to 10, each
         1 to 24 characters) and ``favorite`` set the labels and the star. The
-        other options are those of create_agent(). ``timezone`` (an IANA name,
+        other options are those of create_agent() (``os_type="android"`` gives
+        the profile a phone, which it keeps). ``timezone`` (an IANA name,
         or ``"auto"``, the default, to follow the exit country), ``languages``
         (1 to 6 tags, most preferred first; ``[]`` or ``"auto"`` follows the
         exit country), ``startup`` (``"start_page"`` or ``"restore"``) and

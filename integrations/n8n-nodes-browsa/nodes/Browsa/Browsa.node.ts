@@ -622,6 +622,7 @@ export class Browsa implements INodeType {
 							{ name: 'Linux', value: 'OS_TYPE_LINUX' },
 							{ name: 'macOS', value: 'OS_TYPE_MACOS' },
 							{ name: 'Windows', value: 'OS_TYPE_WINDOWS' },
+							{ name: 'Android (Phone)', value: 'android' },
 						],
 						description: 'The operating system the browser presents',
 					},

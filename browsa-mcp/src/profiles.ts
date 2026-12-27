@@ -115,7 +115,7 @@ export const profileTools = [
         tags: TAGS,
         favorite: { type: "boolean", description: "Star the profile." },
         country: { type: "string", description: "ISO-2 country, e.g. \"us\". Takes effect only with a proxy." },
-        os_type: { type: "string", description: "Operating system the browser presents, e.g. \"linux\", \"macos\", \"windows\"." },
+        os_type: { type: "string", description: "Operating system the browser presents, e.g. \"linux\", \"macos\", \"windows\", \"android\" (Chrome on a real Android phone, one of 9 models, kept by a saved profile; Chrome family only, ignores screen resolution, no Android apps)." },
         engine: { type: "string", enum: ["chrome", "firefox"], description: "\"chrome\" (default): the Chrome family, driven over CDP. \"firefox\": the Firefox family, no CDP: the answer has one socket address for the matching automation client instead of cdp_http. Which operating systems it can present is in limits (engine_features). Fixed when the profile is created." },
         captcha: { type: "string", enum: ["auto", "off"], description: "\"auto\" (default): Browsa solves captcha widgets in this browser by itself, charged per solve. \"off\": it never touches the browser." },
         timezone: TIMEZONE,
