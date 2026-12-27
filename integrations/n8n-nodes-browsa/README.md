@@ -5,7 +5,7 @@
 [![npm version](https://img.shields.io/npm/v/n8n-nodes-browsa.svg)](https://www.npmjs.com/package/n8n-nodes-browsa)
 [![CI](https://github.com/browsa-io/browsa/actions/workflows/n8n-nodes-browsa-ci.yml/badge.svg)](https://github.com/browsa-io/browsa/actions/workflows/n8n-nodes-browsa-ci.yml)
 
-> **Published and unreleased.** npm serves **0.1.2**: the **Browsa** node with the Task, Job and Page resources. The **Robot** and **Recipe** resources and the **Browsa Trigger** node described below are **0.2.0, in this repository and not on npm yet**; they are marked "0.2.0" where they appear. `npm i n8n-nodes-browsa` installs 0.1.2.
+> **Version 0.2.0** adds the **Robot** and **Recipe** resources and the **Browsa Trigger** node; they are marked "0.2.0" where they appear. `npm i n8n-nodes-browsa` installs it.
 
 - [Install](#install)
 - [Credentials](#credentials)
@@ -69,20 +69,20 @@ n8n sends the key in the `X-API-Key` header. Saving the credential tests it with
 
 | Resource | Operation | Browsa endpoint | In |
 |---|---|---|---|
-| Robot | Run | `POST /v1/robots/{id}/run`, then `GET /v1/robot-runs/{id}` until it ends | 0.2.0 (not on npm yet) |
-| Robot | Get Run | `GET /v1/robot-runs/{id}` | 0.2.0 (not on npm yet) |
-| Recipe | Run | `POST /v1/recipes/{id}/run` with `wait`, then `GET /v1/recipe-runs/{id}` until it ends | 0.2.0 (not on npm yet) |
-| Recipe | Get Run | `GET /v1/recipe-runs/{id}` | 0.2.0 (not on npm yet) |
-| Task | Run | `POST /v1/tasks`, then `GET /v1/jobs/{id}` until it ends | 0.1.2 (npm) |
-| Job | Get | `GET /v1/jobs/{id}` | 0.1.2 (npm) |
-| Page | Scrape | `POST /v1/quick/scrape` | 0.1.2 (npm) |
-| Page | Extract Data | `POST /v1/quick/extract` | 0.1.2 (npm) |
-| Page | Take Screenshot | `POST /v1/quick/screenshot` | 0.1.2 (npm) |
-| Page | Crawl | `POST /v1/quick/crawl`, then `GET /v1/jobs/{id}` until it ends | 0.1.2 (npm) |
+| Robot | Run | `POST /v1/robots/{id}/run`, then `GET /v1/robot-runs/{id}` until it ends | 0.2.0 |
+| Robot | Get Run | `GET /v1/robot-runs/{id}` | 0.2.0 |
+| Recipe | Run | `POST /v1/recipes/{id}/run` with `wait`, then `GET /v1/recipe-runs/{id}` until it ends | 0.2.0 |
+| Recipe | Get Run | `GET /v1/recipe-runs/{id}` | 0.2.0 |
+| Task | Run | `POST /v1/tasks`, then `GET /v1/jobs/{id}` until it ends | 0.1.2 |
+| Job | Get | `GET /v1/jobs/{id}` | 0.1.2 |
+| Page | Scrape | `POST /v1/quick/scrape` | 0.1.2 |
+| Page | Extract Data | `POST /v1/quick/extract` | 0.1.2 |
+| Page | Take Screenshot | `POST /v1/quick/screenshot` | 0.1.2 |
+| Page | Crawl | `POST /v1/quick/crawl`, then `GET /v1/jobs/{id}` until it ends | 0.1.2 |
 
 ### Robot > Run
 
-*0.2.0, not on npm yet.*
+*Since 0.2.0.*
 
 Runs a [robot](https://browsa.io/guides/robots): a saved job made from a recipe, with a table of input rows. One run covers every row.
 
@@ -96,19 +96,19 @@ A robot run costs the recipe's credits per input row; failed rows are free.
 
 ### Robot > Get Run
 
-*0.2.0, not on npm yet.*
+*Since 0.2.0.*
 
 Reads a robot run by ID, with the same Output, Wait and Simplify options.
 
 ### Recipe > Run
 
-*0.2.0, not on npm yet.*
+*Since 0.2.0.*
 
 Replays a [recipe](https://browsa.io/guides/recipes) with new **Parameters** (a JSON object checked against the recipe's parameter schema, for example `{"query": "air fryer"}`). With **Wait for Result** on, the node asks Browsa to hold the answer up to 60 seconds and then polls until the run ends or the timeout passes. A run returns `status` (`ok`, `failed` or `cancelled`), `output`, `error_code` (`blocked`, `needs_login`, `site_changed`, `invalid_output`, `params_invalid`, `timeout`), `repaired`, `duration_ms` and `credits`. Failed runs are free.
 
 ### Recipe > Get Run
 
-*0.2.0, not on npm yet.*
+*Since 0.2.0.*
 
 Reads a recipe run by ID, with optional waiting.
 
@@ -159,7 +159,7 @@ When Browsa answers with an error, the node shows its code (for example `INSUFFI
 
 ## Browsa Trigger
 
-*0.2.0, not on npm yet.*
+*Since 0.2.0.*
 
 Starts the workflow on Browsa events. Choose one or more **Events**:
 
@@ -228,7 +228,7 @@ npm test         # n8n-node build, then node --test test/*.test.js
 npm run dev      # n8n with this node at http://localhost:5678 (in a container from n8n 3.0: Docker or Podman)
 ```
 
-The unit tests mock n8n's request helper and the trigger's request and response objects; they do not call the Browsa API. The Robot and Recipe resources and the trigger's `robot.*` and `task.needs_user` events (0.2.0) are tested with mocked HTTP only; their field names are checked against the live API before 0.2.0 is published.
+The unit tests mock n8n's request helper and the trigger's request and response objects; they do not call the Browsa API. The Robot and Recipe resources and the trigger's `robot.*` and `task.needs_user` events (0.2.0) are tested with mocked HTTP only; their field names were checked against the live API on 2026-12-27, before 0.2.0 was published.
 
 Publishing goes through GitHub Actions with npm provenance ([`n8n-nodes-browsa-publish.yml`](https://github.com/browsa-io/browsa/blob/main/.github/workflows/n8n-nodes-browsa-publish.yml), on a tag `n8n-nodes-browsa-v<version>`), as n8n requires for verified nodes. Changes: [CHANGELOG.md](https://github.com/browsa-io/browsa/blob/main/integrations/n8n-nodes-browsa/CHANGELOG.md).
 

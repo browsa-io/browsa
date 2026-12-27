@@ -1,13 +1,14 @@
 # Changelog
 
-Published on npm: **0.1.2** (`npm view n8n-nodes-browsa version`). 0.2.0 below is in this repository and not on npm yet.
+Published on npm: **0.2.0** (`npm view n8n-nodes-browsa version`).
 
-## 0.2.0 (unreleased: not on npm)
+## 0.2.0 (2026-12-27)
 
 - **Robot** resource: Run (a robot from a list or by ID, on its saved inputs or on rows given as JSON; waits for the run or returns at once; one item for the run or one item per row) and Get Run.
 - **Recipe** resource: Run (a recipe with JSON parameters, waits with the server's long poll) and Get Run.
 - **Browsa Trigger** node: registers a Browsa webhook when the workflow is activated and removes it when it is deactivated. Events: Robot Run Completed, Robot Alert, Robot Failed, Recipe Run Completed, Task Completed, Task Needs User. Checks the `X-Agents-Signature` HMAC (5 minute window) and answers 401 to a bad signature. When Browsa does not know an event name yet, it subscribes to every event and filters them itself.
 - Resource list is now alphabetical. The default resource stays Task, so existing workflows do not change.
+- Task > Run: **Operating System** has a new choice, Android (Phone).
 - Every call sends `User-Agent: n8n-nodes-browsa/<version>`.
 
 ## 0.1.2 (2026-11-16)
