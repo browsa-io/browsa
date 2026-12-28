@@ -92,6 +92,9 @@ class ProfileError(APIError):
     - ``TRASH_EXPIRED`` (410): restore_profile() after ``purge_after``.
     - ``TOO_MANY_PROFILES``: a bulk call named more profiles than it takes.
     - ``PROXY_REQUIRED``: the workspace requires a proxy and none was given.
+    - ``INVALID_FINGERPRINT_SEED``, ``FINGERPRINT_SEED_UNSUPPORTED``, ``FINGERPRINT_SEED_CONFLICT`` (400):
+      ``fingerprint_seed`` outside 1 to 2**53, on a system or engine that cannot take it, or together with
+      ``screen_resolution``, ``cores`` or ``device_memory``.
     - ``NOT_WINDOWS``, ``NOT_CHROME_FAMILY``, ``ALREADY_CURRENT`` (409): ``upgrade_profile_identity()`` on a
       profile that has no newer identity to move to.
 
@@ -103,6 +106,7 @@ PROFILE_ERROR_CODES = (
     "SETTING_FIXED", "EXTENSION_NOT_FOUND", "EXTENSION_LIMIT", "PROFILE_IN_USE",
     "PROFILE_TRASHED", "PROFILE_NOT_TRASHED", "TRASH_EXPIRED", "TOO_MANY_PROFILES", "PROXY_REQUIRED",
     "NOT_WINDOWS", "NOT_CHROME_FAMILY", "ALREADY_CURRENT",
+    "INVALID_FINGERPRINT_SEED", "FINGERPRINT_SEED_UNSUPPORTED", "FINGERPRINT_SEED_CONFLICT",
 )
 
 

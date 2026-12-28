@@ -636,8 +636,8 @@ class CaptchaSolveResult(TypedDict, total=False):
 
 class FingerprintCheck(TypedDict, total=False):
     """One group of ``fingerprint_checks()``: what was measured on the live engine for one
-    ``os`` ("linux", "windows", "macos"), ``detector`` and ``exit`` ("home" = a residential
-    address, "datacenter"). ``passed`` of ``runs`` were read as a real device. The scores are
+    ``os`` ("linux", "windows", "macos", "android"), ``detector`` and ``exit`` ("home" = a
+    residential address, "datacenter"). ``passed`` of ``runs`` were read as a real device. The scores are
     the highest over the runs and absent when no run reported one."""
     os: str
     detector: str

@@ -60,7 +60,7 @@ export type RecognitionTaskType = "ImageToTextTask" | "ReCaptchaV2Classification
   | "TileSwapTask" | "JigsawTask" | "MtCaptchaTask" | "CyberSiaraTask" | "AudioTask" | "HCaptchaTask"
   | "LeminTask" | "ArCaptchaTask" | "YandexTextTask"   // LeminTask is live; ArCaptchaTask is off (1 of 4 accepted)
   | "ProsopoImageTask" | "ProsopoSlideTask" | "GeeTestWordTask"   // built, off until measured
-  | "FunCaptchaClassification";
+  | "FunCaptchaClassification" | "IconCaptchaTask" | "DingxiangSlideTask";
 export type TokenTaskType =
   | "ReCaptchaV2TaskProxyLess" | "ReCaptchaV2Task"
   | "ReCaptchaV2EnterpriseTaskProxyLess" | "ReCaptchaV2EnterpriseTask"
@@ -70,7 +70,9 @@ export type TokenTaskType =
   | "AntiCloudflareTask"
   // built, off until measured (GET /types says which are live)
   | "AntiPressHoldTask" | "DatadomeSliderTask" | "ProsopoTaskProxyLess" | "ProsopoTask" | "CaptchaFoxTaskProxyLess" | "CaptchaFoxTask"
-  | "FriendlyCaptchaTaskProxyLess" | "FriendlyCaptchaTask";
+  | "FriendlyCaptchaTaskProxyLess" | "FriendlyCaptchaTask"
+  | "PrivateCaptchaTaskProxyLess" | "PrivateCaptchaTask" | "TrustCaptchaTaskProxyLess" | "TrustCaptchaTask"
+  | "CaptchaEuTaskProxyLess" | "CaptchaEuTask";
 export type CaptchaTaskType = RecognitionTaskType | TokenTaskType;
 
 /** The live list, with parameters, prices and measured numbers: `CaptchaClient.listTypes()`. */
@@ -81,12 +83,14 @@ export const CAPTCHA_TASK_TYPES: CaptchaTaskType[] = [
   "GeeTestGridTask", "GeeTestIconTask", "GeeTestNineTask", "GeeTestShapeTask", "SliderGapTask",
   "TileSwapTask", "JigsawTask", "MtCaptchaTask", "CyberSiaraTask", "AudioTask", "HCaptchaTask",
   "LeminTask", "ArCaptchaTask", "YandexTextTask",
-  "ProsopoImageTask", "ProsopoSlideTask", "GeeTestWordTask", "FunCaptchaClassification",
+  "ProsopoImageTask", "ProsopoSlideTask", "GeeTestWordTask", "FunCaptchaClassification", "IconCaptchaTask", "DingxiangSlideTask",
   "ReCaptchaV2TaskProxyLess", "ReCaptchaV2Task", "ReCaptchaV2EnterpriseTaskProxyLess", "ReCaptchaV2EnterpriseTask",
   "ReCaptchaV3TaskProxyLess", "ReCaptchaV3Task", "ReCaptchaV3EnterpriseTaskProxyLess", "ReCaptchaV3EnterpriseTask",
   "AntiTurnstileTaskProxyLess", "AntiTurnstileTask", "AntiCloudflareTask",
   "AntiPressHoldTask", "DatadomeSliderTask", "ProsopoTaskProxyLess", "ProsopoTask", "CaptchaFoxTaskProxyLess", "CaptchaFoxTask",
   "FriendlyCaptchaTaskProxyLess", "FriendlyCaptchaTask",
+  "PrivateCaptchaTaskProxyLess", "PrivateCaptchaTask", "TrustCaptchaTaskProxyLess", "TrustCaptchaTask",
+  "CaptchaEuTaskProxyLess", "CaptchaEuTask",
 ];
 
 export interface TokenSolution { gRecaptchaResponse: string; userAgent?: string; createTime?: number }

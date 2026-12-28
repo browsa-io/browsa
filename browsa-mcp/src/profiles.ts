@@ -15,6 +15,7 @@ export const PROFILE_TOOLS = [
   "list_trashed_profiles", "restore_profile", "network_log",
   "bulk_create_profiles", "bulk_open_profiles", "set_profile_status", "export_profile", "import_profile", "rotate_proxy", "workspace_settings",
   "get_profile", "profile_tags", "bulk_update_profiles", "profile_live", "limits",
+  "fingerprint_checks", "generate_fingerprints", "verified_fingerprint",
 ];
 
 const TIMEZONE = {
@@ -124,6 +125,7 @@ export const profileTools = [
         startup: STARTUP,
         extensions: EXTENSIONS,
         ...SETTING_FIELDS,
+        fingerprint_seed: { type: "integer", minimum: 1, description: "A seed from generate_fingerprints or verified_fingerprint: the browser wears that fingerprint's graphics card, screen, CPU cores and memory. Linux, Chrome family only; not with screen resolution, cores or device memory." },
         initial_url: { type: "string", description: "The page the first browser opens on." },
         status_label: STATUS_LABEL,
         storage_mode: STORAGE_MODE,
@@ -426,6 +428,35 @@ export const profileTools = [
     inputSchema: { type: "object", properties: {} },
   },
   {
+    name: "fingerprint_checks",
+    description: "What real-device checks measured on the live browser engine, per system (linux, windows, macos, android), detector and exit (home or datacenter): runs, passed, highest scores. Empty until measured. Free.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "generate_fingerprints",
+    description: "1 to 20 Linux fingerprints (count, default 1). The same seed gives the same fingerprint. Linux only: Windows, Mac and Android phone identities are applied when a browser launches. Free.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        count: { type: "integer", minimum: 1, maximum: 20, description: "Default 1." },
+        seed: { type: "integer", minimum: 0, description: "Optional; the n-th fingerprint uses seed + n." },
+        timezone: { type: "string", description: "An IANA name such as \"Europe/Berlin\"." },
+        languages: { type: "array", maxItems: 8, items: { type: "string" }, description: "At most 8, e.g. [\"de-DE\", \"de\"]." },
+      },
+    },
+  },
+  {
+    name: "verified_fingerprint",
+    description: "One Linux fingerprint that passed checks in a real browser on the live engine, with those checks. 404 NO_VERIFIED_FINGERPRINT while none is available. Free.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        timezone: { type: "string", description: "An IANA name such as \"Europe/Berlin\"." },
+        languages: { type: "array", maxItems: 8, items: { type: "string" }, description: "At most 8." },
+      },
+    },
+  },
+  {
     name: "profile_cookies",
     description:
       "Read the cookies of the browser open on a saved profile (name, value, domain, path, expires, http_only, secure, same_site). " +
@@ -542,7 +573,7 @@ function browserView(a: any) {
 
 export async function callProfiles(name: string, args: Record<string, any>) {
   try {
-    if (!["list_profiles", "create_profile", "bulk_profiles", "list_extensions", "add_extension", "delete_extension", "list_trashed_profiles", "network_log", "bulk_create_profiles", "bulk_open_profiles", "set_profile_status", "import_profile", "rotate_proxy", "workspace_settings", "profile_tags", "bulk_update_profiles", "limits"].includes(name) && !args.profile_id) return fail("profile_id is required");
+    if (!["list_profiles", "create_profile", "bulk_profiles", "list_extensions", "add_extension", "delete_extension", "list_trashed_profiles", "network_log", "bulk_create_profiles", "bulk_open_profiles", "set_profile_status", "import_profile", "rotate_proxy", "workspace_settings", "profile_tags", "bulk_update_profiles", "limits", "fingerprint_checks", "generate_fingerprints", "verified_fingerprint"].includes(name) && !args.profile_id) return fail("profile_id is required");
     switch (name) {
       case "list_profiles": {
         const q = new URLSearchParams();
@@ -557,7 +588,7 @@ export async function callProfiles(name: string, args: Record<string, any>) {
       }
       case "create_profile": {
         const body: Record<string, unknown> = {};
-        for (const k of ["name", "notes", "tags", "favorite", "country", "os_type", "engine", "captcha", "proxy", "timezone", "languages", "match_exit", "startup", "extensions", ...SETTING_KEYS, "cores", "device_memory", "initial_url", "status_label", "storage_mode", "proxy_id", "ttl", "until_stopped", "idle_timeout", "record"]) if (args[k] != null) body[k] = args[k];
+        for (const k of ["name", "notes", "tags", "favorite", "country", "os_type", "engine", "captcha", "proxy", "timezone", "languages", "match_exit", "startup", "extensions", ...SETTING_KEYS, "cores", "device_memory", "fingerprint_seed", "initial_url", "status_label", "storage_mode", "proxy_id", "ttl", "until_stopped", "idle_timeout", "record"]) if (args[k] != null) body[k] = args[k];
         return ok(browserView(await apiPost("/v1/profiles", body)));
       }
       case "open_profile": {
@@ -632,6 +663,14 @@ export async function callProfiles(name: string, args: Record<string, any>) {
       }
       case "limits":
         return ok(await apiGet("/v1/limits"));
+      case "fingerprint_checks":
+        return ok(await apiGet("/v1/fingerprints/checks"));
+      case "generate_fingerprints":
+      case "verified_fingerprint": {
+        const body: Record<string, unknown> = {};
+        for (const k of name === "generate_fingerprints" ? ["count", "seed", "timezone", "languages"] : ["timezone", "languages"]) if (args[k] != null) body[k] = args[k];
+        return ok(await apiPost(name === "generate_fingerprints" ? "/v1/fingerprints/generate" : "/v1/fingerprints/verified", body));
+      }
       case "profile_cookies": {
         const q = typeof args.domain === "string" && args.domain ? `?domain=${encodeURIComponent(args.domain)}` : "";
         const r = await apiGet(`/v1/profiles/${seg(args.profile_id)}/cookies${q}`);

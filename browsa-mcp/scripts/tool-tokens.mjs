@@ -45,6 +45,7 @@ const ROWS = [
   ["cdp only", "cdp,-core"],
   ["computer only", "computer,-core"],
   ["profiles only", "profiles,-core"],
+  ["fingerprints only", "fingerprints,-core"],
   ["admin only", "admin,-core"],
   ["all", "all"],
 ];

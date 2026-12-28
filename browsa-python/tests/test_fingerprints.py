@@ -52,3 +52,23 @@ def test_async(http):
         assert (await a.upgrade_profile_identity("agt_p1"))["applies"] == "next_launch"
 
     asyncio.run(go())
+
+
+def test_fingerprint_seed_is_sent_on_create_agent_and_create_profile(http):
+    handlers, calls = http
+    handlers["POST /v1/agents"] = (201, {"id": "agt_a1"})
+    handlers["POST /v1/profiles"] = (201, {"id": "agt_p1"})
+    c = client()
+    c.create_agent(os_type="linux", fingerprint_seed=42)
+    c.create_profile(name="p", fingerprint_seed=43)
+    assert calls[0]["body"]["fingerprint_seed"] == 42
+    assert calls[1]["body"]["fingerprint_seed"] == 43
+
+
+@pytest.mark.parametrize("code", ["INVALID_FINGERPRINT_SEED", "FINGERPRINT_SEED_UNSUPPORTED", "FINGERPRINT_SEED_CONFLICT"])
+def test_fingerprint_seed_refusals_are_profile_errors(http, code):
+    handlers, _ = http
+    handlers["POST /v1/agents"] = (400, {"error": "no", "code": code})
+    with pytest.raises(errors.ProfileError) as e:
+        client().create_agent(fingerprint_seed=1)
+    assert e.value.code == code

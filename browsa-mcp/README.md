@@ -217,6 +217,7 @@ Everything else from 0.5 is in groups you turn on with `BROWSA_MCP_TOOLS` (comma
 | `captcha_page` | `detect_captcha`, `solve_captcha_on_page`, `captcha_allowance`: captcha solving for a browser of your own, [below](#captchas-in-your-own-browser) |
 | `captcha` | `solve_captcha_task` (Browsa's captcha API, for pages outside a Browsa browser; the answer says what the solve cost), `list_captcha_types` (every type with its parameters, price and measured pass rate), `report_captcha_result` (tell Browsa whether the site took a solution; an incorrect report refunds that solve once, within limits: within 15 minutes of the solve, and a capped share of the workspace's solves of the last 24 hours. The answer's `refunded` says whether it did) |
 | `profiles` | `list_profiles`, `create_profile`, `open_profile`, `close_profile`, `update_profile`, `delete_profile`, `profile_runs`, `clone_profile`, `bulk_profiles`, `profile_cookies`, `import_profile_cookies`, `list_extensions`, `add_extension`, `delete_extension`, `list_trashed_profiles`, `restore_profile`, `network_log`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`, `get_profile`, `profile_tags`, `bulk_update_profiles`, `profile_live`, `limits`: [saved profiles](#saved-profiles) |
+| `fingerprints` | `fingerprint_checks` (what the real-device checks measured on the live engine, per system, detector and exit), `generate_fingerprints` (1 to 20 Linux fingerprints, `count`, optional `seed`), `verified_fingerprint` (one Linux fingerprint that passed real-browser checks). Read-only, free; Windows, Mac and Android phone identities are applied at launch |
 | `admin` | `credits`, `list_browsers`, `list_identities`, `proxy_network`, `list_llm_keys`, `list_models` |
 | `all` | every group |
 
@@ -287,11 +288,12 @@ The tool definitions a client loads before the first message, per setting. Token
 | `robots` | `robots,-core` | 3 | 549 |
 | `schedules` | `schedules,-core` | 2 | 539 |
 | `webhooks` | `webhooks,-core` | 3 | 281 |
-| `cdp` | `cdp,-core` | 2 | 910 |
+| `cdp` | `cdp,-core` | 2 | 1,013 |
 | `computer` | `computer,-core` | 1 | 481 |
-| `profiles` | `profiles,-core` | 29 | 7,292 |
+| `profiles` | `profiles,-core` | 29 | 7,402 |
+| `fingerprints` | `fingerprints,-core` | 3 | 431 |
 | `admin` | `admin,-core` | 6 | 643 |
-| everything | `all` | 68 | 16,012 |
+| everything | `all` | 71 | 16,656 |
 
 A group adds its row to the default's 1,953. Prompts are fetched only when picked and add nothing. The annotations are about 200 of the default's tokens (0.8.0 listed the same nine tools in 1,244).
 
@@ -299,7 +301,7 @@ A group adds its row to the default's 1,953. Prompts are fetched only when picke
 
 | Hint | Tools |
 |---|---|
-| Read-only (`readOnlyHint: true`): changes nothing, spends nothing | `observe`, `read`, `screenshot`, `secrets`, `get_job`, `list_job_files`, `list_robots`, `get_robot_run`, `list_schedules`, `list_webhooks`, `list_captcha_types`, `detect_captcha`, `captcha_allowance`, `credits`, `list_browsers`, `list_identities`, `list_profiles`, `profile_runs`, `list_trashed_profiles`, `get_profile`, `profile_tags`, `limits`, `network_log`, `proxy_network`, `list_llm_keys`, `list_models` |
+| Read-only (`readOnlyHint: true`): changes nothing, spends nothing | `observe`, `read`, `screenshot`, `secrets`, `get_job`, `list_job_files`, `list_robots`, `get_robot_run`, `list_schedules`, `list_webhooks`, `list_captcha_types`, `detect_captcha`, `captcha_allowance`, `credits`, `list_browsers`, `list_identities`, `list_profiles`, `profile_runs`, `list_trashed_profiles`, `get_profile`, `profile_tags`, `limits`, `fingerprint_checks`, `generate_fingerprints`, `verified_fingerprint`, `network_log`, `proxy_network`, `list_llm_keys`, `list_models` |
 | Can change something for good (`destructiveHint: true`) | `act`, `computer`, `flow`, `run_task`, `run_robot` (the page decides what a click does), `close`, `stop_browser`, `close_profile`, `delete_profile`, `bulk_profiles`, `cancel_job`, `delete_webhook` |
 | Writes, not destructive | `open`, `handoff`, `respond_to_job`, `create_schedule`, `create_webhook`, `start_browser`, `upload`, `create_profile`, `open_profile`, `update_profile`, `clone_profile`, `restore_profile`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`, `solve_captcha_task`, `solve_captcha_on_page`, `report_captcha_result` |
 

@@ -1679,6 +1679,8 @@ export interface CreateProfileOptions {
   deviceMemory?: number;
   /** The same as `deviceMemory`, under the API name. */
   device_memory?: number;
+  /** A number from `generateFingerprints()` or `verifiedFingerprint()`: the browser wears the graphics card, screen, CPU cores and memory of that fingerprint, and a saved profile keeps them. Linux and the Chrome family only; cannot be combined with `screenResolution`, `cores` or `deviceMemory`. 400 INVALID_FINGERPRINT_SEED, FINGERPRINT_SEED_UNSUPPORTED or FINGERPRINT_SEED_CONFLICT. */
+  fingerprintSeed?: number;
   geolocationMode?: string; geolocationData?: string;
   mediaDevicesMode?: string; portScanProtection?: string;
   proxy?: Proxy; proxyId?: string;
@@ -1833,11 +1835,11 @@ export interface ObserveOptions {
 
 /** One group of fingerprintChecks(): what was measured on the live engine for one system, detector and exit. */
 export interface FingerprintCheck {
-  os: "linux" | "windows" | "macos";
+  os: "linux" | "windows" | "macos" | "android";
   /** The detection vendor, e.g. "fingerprint". */
   detector: string;
   /** "home" (a residential address) or "datacenter". */
-  exit: string;
+  exit: "home" | "datacenter";
   runs: number;
   /** Runs read as a real device (not tampered, not a virtual machine). */
   passed: number;
@@ -1855,7 +1857,7 @@ export interface FingerprintChecks {
   checks: FingerprintCheck[];
 }
 
-/** Options of generateFingerprints() and verifiedFingerprint(). Windows and Mac identities are applied at launch, so os is "linux" only. */
+/** Options of generateFingerprints() and verifiedFingerprint(). Windows, Mac and Android phone identities are applied at launch, so os is "linux" only. */
 export interface FingerprintOptions {
   os?: "linux";
   /** IANA name, e.g. "Europe/Berlin". */
@@ -3842,6 +3844,8 @@ export class Client {
     cores?: number;
     /** Memory in GB a page reads: 4, 8, 16 or 32. Not for macOS or the Firefox family. */
     deviceMemory?: number;
+    /** A number from `generateFingerprints()` or `verifiedFingerprint()`: the browser wears the graphics card, screen, CPU cores and memory of that fingerprint, and a saved profile keeps them. Linux and the Chrome family only; cannot be combined with `screenResolution`, `cores` or `deviceMemory`. 400 INVALID_FINGERPRINT_SEED, FINGERPRINT_SEED_UNSUPPORTED or FINGERPRINT_SEED_CONFLICT. */
+    fingerprintSeed?: number;
     geolocationMode?: string; geolocationData?: string;
     mediaDevicesMode?: string; portScanProtection?: string;
     proxy?: Proxy; proxyId?: string;
@@ -3859,7 +3863,7 @@ export class Client {
     const map: Record<string, string> = {
       ttl: "ttl", country: "country", persona: "persona",
       osType: "os_type", ja3Profile: "ja3_profile",
-      screenResolution: "screen_resolution", cores: "cores", deviceMemory: "device_memory",
+      screenResolution: "screen_resolution", cores: "cores", deviceMemory: "device_memory", fingerprintSeed: "fingerprint_seed",
       webrtcMode: "webrtc_mode",
       geolocationMode: "geolocation_mode",
       geolocationData: "geolocation_data",
@@ -4377,7 +4381,7 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
       webrtcMode: "webrtc_mode", geolocationMode: "geolocation_mode", geolocationData: "geolocation_data",
       mediaDevicesMode: "media_devices_mode", portScanProtection: "port_scan_protection",
       proxyId: "proxy_id", idleTimeout: "idle_timeout", statusLabel: "status_label", storageMode: "storage_mode",
-      matchExit: "match_exit", deviceMemory: "device_memory", initialUrl: "initial_url", untilStopped: "until_stopped",
+      matchExit: "match_exit", deviceMemory: "device_memory", fingerprintSeed: "fingerprint_seed", initialUrl: "initial_url", untilStopped: "until_stopped",
     };
     const body: Record<string, any> = {};
     for (const [k, v] of Object.entries(rest)) if (v != null) body[map[k] ?? k] = v;

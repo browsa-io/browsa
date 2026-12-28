@@ -49,3 +49,16 @@ test("identity upgrade refusals are ProfileErrors with the code", async () => {
   const c = new Client({ apiKey: "agt_live_test", fetch: async () => json({ error: "none yet", code: "NO_VERIFIED_FINGERPRINT" }, 404) });
   await assert.rejects(() => c.verifiedFingerprint(), (e) => e instanceof NotFoundError && e.code === "NO_VERIFIED_FINGERPRINT");
 });
+
+test("fingerprintSeed is sent as fingerprint_seed by createAgent and createProfile; its refusals are ProfileErrors", async () => {
+  const { c, seen } = recorder(() => json({ id: "agt_x" }, 201));
+  await c.createAgent({ osType: "linux", fingerprintSeed: 42 });
+  await c.createProfile({ name: "p", fingerprintSeed: 43 });
+  assert.equal(seen[0].body.fingerprint_seed, 42);
+  assert.equal(seen[1].body.fingerprint_seed, 43);
+  assert.equal("fingerprintSeed" in seen[0].body, false);
+  for (const code of ["INVALID_FINGERPRINT_SEED", "FINGERPRINT_SEED_UNSUPPORTED", "FINGERPRINT_SEED_CONFLICT"]) {
+    const { c: c2 } = recorder(() => json({ error: "no", code }, 400));
+    await assert.rejects(c2.createAgent({ fingerprintSeed: 1 }), (e) => e instanceof ProfileError && e.code === code);
+  }
+});

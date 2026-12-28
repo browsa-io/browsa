@@ -39,7 +39,7 @@ PUZZLE_TYPES = ("GeeTestGridTask", "GeeTestIconTask", "GeeTestNineTask", "GeeTes
                 "TileSwapTask", "JigsawTask", "MtCaptchaTask", "CyberSiaraTask", "AudioTask",
                 "HCaptchaTask", "LeminTask", "ArCaptchaTask", "YandexTextTask",       # LeminTask is live; ArCaptchaTask is off (1 of 4 accepted)
                 "ProsopoImageTask", "ProsopoSlideTask", "GeeTestWordTask",   # built, off until measured
-                "FunCaptchaClassification")
+                "FunCaptchaClassification", "IconCaptchaTask", "DingxiangSlideTask")
 
 # The live list, with parameters, prices and measured numbers: CaptchaClient.list_types()
 # (GET https://captcha.browsa.io/types).
@@ -55,6 +55,8 @@ TOKEN_TYPES = (
     # built, off until measured (list_types() says which are live)
     "AntiPressHoldTask", "DatadomeSliderTask", "ProsopoTaskProxyLess", "ProsopoTask", "CaptchaFoxTaskProxyLess", "CaptchaFoxTask",
     "FriendlyCaptchaTaskProxyLess", "FriendlyCaptchaTask",
+    "PrivateCaptchaTaskProxyLess", "PrivateCaptchaTask", "TrustCaptchaTaskProxyLess", "TrustCaptchaTask",
+    "CaptchaEuTaskProxyLess", "CaptchaEuTask",
 )
 TASK_TYPES = RECOGNITION_TYPES + TOKEN_TYPES
 

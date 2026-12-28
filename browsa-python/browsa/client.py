@@ -1779,6 +1779,7 @@ class Client:
                      ja3_profile: Optional[str] = None,
                      screen_resolution: Optional[str] = None,
                      cores: Optional[int] = None, device_memory: Optional[int] = None,
+                     fingerprint_seed: Optional[int] = None,
                      webrtc_mode: Optional[str] = None,
                      geolocation_mode: Optional[str] = None,
                      geolocation_data: Optional[str] = None,
@@ -1866,6 +1867,7 @@ class Client:
             "os_type": os_type, "ja3_profile": ja3_profile,
             "screen_resolution": screen_resolution,
             "cores": cores, "device_memory": device_memory,
+            "fingerprint_seed": fingerprint_seed,
             "webrtc_mode": webrtc_mode,
             "geolocation_mode": geolocation_mode,
             "geolocation_data": geolocation_data,
@@ -2443,6 +2445,7 @@ class Client:
                        ja3_profile: Optional[str] = None,
                        screen_resolution: Optional[str] = None,
                        cores: Optional[int] = None, device_memory: Optional[int] = None,
+                       fingerprint_seed: Optional[int] = None,
                        webrtc_mode: Optional[str] = None,
                        geolocation_mode: Optional[str] = None,
                        geolocation_data: Optional[str] = None,
@@ -2501,6 +2504,7 @@ class Client:
             "name": name, "notes": notes, "country": country, "os_type": os_type,
             "ja3_profile": ja3_profile, "screen_resolution": screen_resolution,
             "cores": cores, "device_memory": device_memory,
+            "fingerprint_seed": fingerprint_seed,
             "webrtc_mode": webrtc_mode, "geolocation_mode": geolocation_mode,
             "geolocation_data": geolocation_data, "media_devices_mode": media_devices_mode,
             "port_scan_protection": port_scan_protection, "proxy": proxy,
@@ -2566,7 +2570,7 @@ class Client:
                               count: Optional[int] = None) -> list[dict]:
         """POST /v1/fingerprints/generate: 1 to 20 Linux fingerprints
         (``count``), reproducible by ``seed``: ``[{"seed": 7, "fingerprint": {...}}]``.
-        Windows and Mac identities are applied at launch, so ``os`` is "linux"
+        Windows, Mac and Android phone identities are applied at launch, so ``os`` is "linux"
         only. Included with browser usage."""
         body = {k: v for k, v in {"os": os, "timezone": timezone, "languages": languages,
                                   "seed": seed, "count": count}.items() if v is not None}

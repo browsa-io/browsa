@@ -204,6 +204,7 @@ export const legacyTools = [
         os_type: { type: "string", description: "Operating system the browser presents, e.g. \"macos\", \"windows\", \"android\" (Chrome on a real Android phone, one of 9 models; Chrome family only, ignores screen resolution, no Android apps)." },
         engine: { type: "string", enum: ["chrome", "firefox"], description: "\"chrome\" (default): the Chrome family, driven over CDP. \"firefox\": the Firefox family, no CDP: the answer has one socket address for the matching automation client instead of cdp_http. The operating systems it can present are in limits (engine_features)." },
         captcha: { type: "string", enum: ["auto", "off"], description: "\"auto\" (default): Browsa solves a captcha widget in this browser by itself while you drive it, charged per solve. \"off\": it never touches the browser." },
+        fingerprint_seed: { type: "integer", minimum: 1, description: "A seed from generate_fingerprints or verified_fingerprint: the browser wears that fingerprint's graphics card, screen, CPU cores and memory. Linux, Chrome family only; not with screen resolution, cores or device memory." },
         match_exit: { type: "boolean", description: "true: timezone and languages stay automatic and follow the exit at every launch." },
         profile_id: {
           type: "string",
@@ -983,6 +984,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           proxy: args.proxy,
           captcha: args.captcha,
           engine: args.engine,
+          fingerprint_seed: args.fingerprint_seed, // wire name
           match_exit: args.match_exit, // wire name: passes through whichever browsa version is installed
         });
         return ok({

@@ -2,6 +2,15 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.24.1 (npm `browsa` and PyPI `browsa`) and `@browsa/mcp` 0.23.0, 2026-12-28
+
+- Fix: the `FingerprintCheck` type (TypeScript and Python) now lists `"android"` among the systems and types `exit` as `"home"` or `"datacenter"`, as the API returns them. README text names Android (phone).
+- `@browsa/mcp` 0.23.0: three read-only tools in a new `fingerprints` group, free: `fingerprint_checks`, `generate_fingerprints` (Linux only; `count`, optional `seed`), `verified_fingerprint` (Linux only).
+- New: `fingerprintSeed` (Python `fingerprint_seed`) on `createAgent` / `createProfile` (`create_agent` / `create_profile`), sent as `fingerprint_seed`: the browser wears the graphics card, screen, CPU cores and memory of the fingerprint that seed gives in `generateFingerprints()` or `verifiedFingerprint()`, and a saved profile keeps them. Limits: Linux and the Chrome family only; not together with `screenResolution`, `cores` or `deviceMemory`. New error codes (400, `ProfileError`): `INVALID_FINGERPRINT_SEED`, `FINGERPRINT_SEED_UNSUPPORTED`, `FINGERPRINT_SEED_CONFLICT`.
+- `@browsa/mcp` 0.23.0: optional `fingerprint_seed` on `start_browser` and `create_profile`, same limits.
+- `fingerprintChecks()` now counts only the identity a browser gets at launch.
+- No breaking change.
+
 ## 0.24.0 (npm `browsa` and PyPI `browsa`) and `@browsa/mcp` 0.22.0, 2026-12-27
 
 - New: phone identity. `osType: "android"` (Python `os_type="android"`) on `createAgent` / `createProfile` (`create_agent` / `create_profile`) gives a browser that presents itself as Chrome on a real Android phone: one of 9 models drawn automatically, Android 13 to 15, touch, phone screen. A saved profile keeps its phone. Limits: Chrome family only (the Firefox family answers 400), `screenResolution` does not apply, the model cannot be chosen, and it is a phone browser: it does not run Android apps. The SDKs pass the value through; the API does the check.
