@@ -130,6 +130,15 @@ def test_create_timeout_error_shape(fake):
     assert len({s[2] for s in f.seen}) == 1 and len(f.seen) == 3
 
 
+def test_create_connection_error_is_not_a_timeout():
+    # nothing listens on port 1: refused before any request is sent
+    c = browsa.Client("agt_live_test", base_url="http://127.0.0.1:1", sleep=lambda s: None)
+    with pytest.raises(errors.BrowsaError) as ei:
+        c.create_agent()
+    e = ei.value
+    assert not isinstance(e, errors.CreateTimeoutError) and "network error" in str(e) and "may have been created" not in str(e)
+
+
 def test_create_api_error_raised_at_once(fake):
     f = fake([(402, {"code": "INSUFFICIENT_CREDITS", "error": "no credits"})])
     with pytest.raises(errors.BrowsaError) as ei:

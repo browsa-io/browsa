@@ -460,6 +460,8 @@ class Schedule:
     reasoning: Optional[str] = None
     # The saved profile its runs use (create_schedule(profile_id=...)); None for a fresh browser.
     agent_id: Optional[str] = None
+    # The browser engine its runs use ("chrome" or "firefox").
+    engine: Optional[str] = None
     raw: dict = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -479,6 +481,7 @@ class Schedule:
             llm_key_id=body.get("llm_key_id"),
             reasoning=_opt_str(body.get("reasoning")),
             agent_id=_opt_str(body.get("agent_id")),
+            engine=_opt_str(body.get("engine")),
             raw=body,
         )
 

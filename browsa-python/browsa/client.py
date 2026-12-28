@@ -17,6 +17,7 @@ import json
 import os
 import random
 import socket
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -118,6 +119,8 @@ class _Transport:
             try:
                 return self._send(method, path, timeout=timeout, extra_headers=extra_headers, **kw)
             except errors.BrowsaError as e:
+                if keyed and getattr(e, "not_sent", False):
+                    raise  # nothing was sent: no retry, no "may have been created"
                 no_answer = isinstance(e, errors.TimeoutError) or (e.status is None and e.code is None)
                 again = attempt < limit and (
                     no_answer
@@ -230,7 +233,10 @@ class _Transport:
             # A connect timeout arrives wrapped in URLError.
             if isinstance(e.reason, (socket.timeout, TimeoutError)):
                 raise errors.TimeoutError(f"request timed out after {eff_timeout}s") from e
-            raise errors.BrowsaError(f"network error: {e}") from e
+            err = errors.BrowsaError(f"network error: {e}")
+            # certificate, name lookup and refused connection fail before any request is sent
+            err.not_sent = isinstance(e.reason, (ssl.SSLCertVerificationError, socket.gaierror, ConnectionRefusedError))
+            raise err from e
         except (socket.timeout, TimeoutError) as e:
             # A read timeout is raised bare by http.client, not as URLError.
             # (socket.timeout is TimeoutError itself from Python 3.10.)

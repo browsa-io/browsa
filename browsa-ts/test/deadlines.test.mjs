@@ -96,6 +96,18 @@ test("createTimeoutMs on the client sets the create deadline", async () => {
   await assert.rejects(a.c.createAgent({}), /777ms/);
 });
 
+test("a create that never reached the server is a network error, not CREATE_TIMEOUT", async () => {
+  const a = make([() => { throw Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("unable to verify the first certificate"), { code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" }) }); }]);
+  await assert.rejects(a.c.createAgent({}), (e) => {
+    assert.ok(!(e instanceof TimeoutError));
+    assert.equal(e.code, "NETWORK_ERROR");
+    assert.match(e.message, /unable to verify/);
+    assert.doesNotMatch(e.message, /may have been created/);
+    return true;
+  });
+  assert.equal(a.seen.length, 1);
+});
+
 test("an API error on create is raised at once, not retried", async () => {
   const a = make([json({ code: "INSUFFICIENT_CREDITS", error: "no credits" }, 402)]);
   await assert.rejects(a.c.createAgent({}), (e) => e.status === 402);

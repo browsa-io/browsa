@@ -2,6 +2,13 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.26.1 (npm `browsa` and PyPI `browsa`), 2026-12-28
+
+- Fix: a create call that fails before anything is sent (certificate check, name lookup, refused connection) now raises the normal network error with the real cause, at once. It used to be reported as `CreateTimeoutError` (`CREATE_TIMEOUT`) with a warning that the browser may have been created. Python and TypeScript.
+- New: schedule objects carry `engine` (`"chrome"` or `"firefox"`), Python `Schedule.engine`, TypeScript `Schedule.engine`.
+- `@browsa/mcp` stays 0.25.0.
+- No breaking change.
+
 ## 0.26.0 (npm `browsa` and PyPI `browsa`) and `@browsa/mcp` 0.25.0, 2026-12-28
 
 - New: `connectPlaywright` (Python `connect_playwright`, sync and async) connects a Firefox family browser (`engine: "firefox"`, the answer has `playwright_ws`) with Playwright's `firefox.connect`; the Chrome family still uses CDP. It warns when the installed Playwright major.minor differs from the one the API pins (`limits()` `engine_features.firefox.playwright_version`, 1.62), and a failed connect names the mismatch.

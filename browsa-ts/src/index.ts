@@ -581,6 +581,8 @@ export interface Schedule {
   reasoning?: Reasoning | string;
   /** The saved profile the schedule's runs use (createSchedule({ profileId })); unset for a fresh browser. */
   agentId?: string;
+  /** The browser engine its runs use ("chrome" or "firefox"). */
+  engine?: Engine | string;
   raw: Record<string, unknown>;
 }
 
@@ -1180,6 +1182,7 @@ function snakeToSchedule(body: Record<string, any>): Schedule {
     llmKeyId: body.llm_key_id ?? undefined,
     reasoning: typeof body.reasoning === "string" && body.reasoning ? body.reasoning : undefined,
     agentId: typeof body.agent_id === "string" && body.agent_id ? body.agent_id : undefined,
+    engine: typeof body.engine === "string" && body.engine ? body.engine : undefined,
     raw: body,
   };
 }
@@ -3148,6 +3151,7 @@ export class Client {
       const timer = setTimeout(() => ctrl.abort(), timeoutMs);
       let resp: Response | undefined;
       let failure: BrowsaError | undefined;
+      let notSent = false;
       try {
         // Caller-provided headers (e.g. Idempotency-Key) merge in; auth
         // headers always win so a bug in the call site can't strip auth.
@@ -3167,7 +3171,10 @@ export class Client {
       } catch (e: any) {
         failure = e.name === "AbortError"
           ? new TimeoutError(`request timed out after ${timeoutMs}ms`, { code: "TIMEOUT" })
-          : new BrowsaError(`network error: ${e.message ?? e}`, { code: "NETWORK_ERROR" });
+          : new BrowsaError(`network error: ${e.message ?? e}${e.cause?.message ? ` (${e.cause.message})` : ""}`, { code: "NETWORK_ERROR" });
+        // certificate, name lookup and refused connection fail before any request is sent
+        const cc = String(e.cause?.code ?? "");
+        notSent = keyed && (/^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN)$/.test(cc) || /CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET)/.test(cc));
       } finally {
         clearTimeout(timer);
       }
@@ -3196,6 +3203,8 @@ export class Client {
         } else {
           throwForStatus(resp.status, parsed || { error: rawText || resp.statusText }, ra ? Number(ra) : undefined);
         }
+      } else if (notSent && failure) {
+        throw failure;
       } else if (attempt < max) {
         wait = backoffMs(attempt);
       } else if (failure) {
