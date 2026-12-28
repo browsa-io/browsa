@@ -1,4 +1,4 @@
-// Save a PNG screenshot of a page. Costs 1 credit per page.
+// Save a PNG screenshot of a page. Costs $0.003 per page ($0.012 for a protected page).
 import { writeFileSync } from "node:fs";
 import { Client } from "browsa";
 

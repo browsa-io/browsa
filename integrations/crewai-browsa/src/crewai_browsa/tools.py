@@ -3,13 +3,13 @@
 Each tool calls the official ``browsa`` Python SDK. Every page is opened in
 Phantom, Browsa's cloud browser.
 
-Costs in credits (https://browsa.io/pricing):
+Prices (https://browsa.io/pricing):
 
-- BrowsaTaskTool: browser time (1 credit per started 12 minutes) + 1 + 1 per
-  5 steps, plus 5 on a hosted tier (``llm="browsa"``, the default here). A
-  task that fails gets its browser charge back and is not charged for steps
-  or the hosted surcharge.
-- BrowsaScrapeTool, BrowsaExtractTool, BrowsaScreenshotTool: 1 credit per page.
+- BrowsaTaskTool: $0.01 per step ($0.03 on browsa-smart) plus browser minutes
+  ($0.10 an hour). A task that fails gets its browser charge back and is not
+  charged for steps.
+- BrowsaScrapeTool, BrowsaExtractTool, BrowsaScreenshotTool: $0.003 per page,
+  $0.012 for a protected page.
 """
 
 from __future__ import annotations
@@ -81,7 +81,7 @@ class BrowsaTaskTool(BrowsaBaseTool):
 
     A browser agent on Browsa opens pages, clicks, types and reads, then
     returns its answer. By default it runs on Browsa's hosted model tier
-    ``browsa`` (no model key needed, 5 extra credits per task). Pass your own
+    ``browsa`` (no model key needed, the model is in the step price). Pass your own
     model with ``llm`` plus ``llm_api_key`` (or a saved ``llm_key_id``) to pay
     your provider for tokens instead.
 
@@ -280,7 +280,7 @@ class BrowsaScrapeToolSchema(BaseModel):
 class BrowsaScrapeTool(BrowsaBaseTool):
     """Open one URL in a Phantom cloud browser and return the rendered page.
 
-    No model involved; 1 credit per page. Returns the page as Markdown by
+    No model involved; $0.003 per page. Returns the page as Markdown by
     default (JavaScript runs first, so single-page apps work).
 
     Args:
@@ -369,7 +369,7 @@ class BrowsaExtractToolSchema(BaseModel):
 class BrowsaExtractTool(BrowsaBaseTool):
     """Extract structured data from one page rendered in a Phantom cloud browser.
 
-    1 credit per page. With ``llm_api_key`` (an Anthropic or
+    $0.003 per page. With ``llm_api_key`` (an Anthropic or
     Anthropic-compatible key) or a saved ``llm_key_id``, Browsa runs the
     extraction and the tool returns the extracted JSON; your provider bills
     the tokens. Without a key, Browsa returns the page's clean text and the
@@ -470,7 +470,7 @@ class BrowsaScreenshotToolSchema(BaseModel):
 class BrowsaScreenshotTool(BrowsaBaseTool):
     """Capture a PNG of a page in a Phantom cloud browser and save it to disk.
 
-    1 credit per page. The PNG is written to ``output_dir`` and the tool
+    $0.003 per page. The PNG is written to ``output_dir`` and the tool
     returns its path (a base64 image would fill the agent's context).
 
     Args:

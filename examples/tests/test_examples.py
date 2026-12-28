@@ -89,9 +89,9 @@ def answer(method: str, path: str, body: dict, headers) -> tuple:
         if (method, path) == ("GET", "/v1/models"):
             return 200, {"hosted": [
                 {"id": "browsa", "model": "model-a", "fallback_models": [], "reasoning": "low",
-                 "credits_per_task": 5, "default": True},
+                 "credits_per_task": 0, "step_price_mills": 10, "step_price_usd": "0.010", "default": True},
                 {"id": "browsa-fast", "model": "model-b", "fallback_models": [], "reasoning": None,
-                 "credits_per_task": 5},
+                 "credits_per_task": 0, "step_price_mills": 10, "step_price_usd": "0.010"},
             ], "own_key": {"providers": ["anthropic", "openai", "google"], "default_models": {}}}
         return 404, {"code": "NOT_FOUND", "error": f"no mock for {method} {path}"}
 
@@ -275,7 +275,7 @@ def test_solve_turnstile_and_report(mock):
 def test_balance_and_models(mock):
     out = run("08_balance_and_models.ts", mock)
     assert "balance: 92 credits" in out
-    assert "browsa (default): model-a, +5 credits per task" in out and "browsa-fast: model-b" in out
+    assert "browsa (default): model-a, $0.010 per step" in out and "browsa-fast: model-b" in out
     assert "own key providers: anthropic, openai, google" in out
     assert {c[1] for c in mock.calls} == {"/v1/credits", "/v1/models"} and all(c[3] == KEY for c in mock.calls)
 

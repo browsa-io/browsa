@@ -1,6 +1,6 @@
 """Run one agent task in a Phantom cloud browser, on Browsa's hosted model (no LLM key).
 
-Cost: about 8 credits (browser 1 + task 1 + 1 per 5 steps + the hosted tier's 5 per task).
+Cost: under 1 credit ($0.01 per step, 5 steps at most here, plus browser minutes).
       Capped here at 10 with max_credits. A task that fails is not charged.
 
 Run:

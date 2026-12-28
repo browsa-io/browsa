@@ -1,4 +1,4 @@
-// Extract structured JSON from a page with a JSON Schema. Costs 1 credit per page.
+// Extract structured JSON from a page with a JSON Schema. Costs $0.003 per page ($0.012 for a protected page).
 // Set ANTHROPIC_API_KEY to have the extraction model run on your own key.
 // Without it you get the page text and your schema back, for a model of your own.
 import { Client } from "browsa";

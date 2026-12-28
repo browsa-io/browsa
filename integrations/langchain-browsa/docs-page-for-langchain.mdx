@@ -17,14 +17,14 @@ This guide provides a quick overview for getting started with the Browsa [tools]
 
 ### Features
 
-| Tool | What it does | Credits |
+| Tool | What it does | Price |
 | :--- | :--- | :--- |
-| `BrowsaTaskTool` | Runs a plain-language task: an agent clicks, types and reads pages until it has the answer | browser + 1 + 1 per 5 steps, + 5 on a hosted tier |
-| `BrowsaScrapeTool` | Returns one page as Markdown, HTML, text or links | 1 per page |
-| `BrowsaExtractTool` | Returns structured data from one page | 1 per page |
-| `BrowsaScreenshotTool` | Returns a PNG of one page | 1 per page |
+| `BrowsaTaskTool` | Runs a plain-language task: an agent clicks, types and reads pages until it has the answer | $0.01 per step ($0.03 on `browsa-smart`) + browser minutes |
+| `BrowsaScrapeTool` | Returns one page as Markdown, HTML, text or links | $0.003 per page |
+| `BrowsaExtractTool` | Returns structured data from one page | $0.003 per page |
+| `BrowsaScreenshotTool` | Returns a PNG of one page | $0.003 per page |
 
-A cloud browser costs 1 credit per started 12 minutes it runs. Prices are from the [Browsa pricing page](https://browsa.io/pricing). `BrowsaToolkit` returns all four tools, and `BrowsaLoader` loads scraped or crawled pages as `Document` objects.
+A cloud browser costs $0.10 an hour, billed per minute. Prices are from the [Browsa pricing page](https://browsa.io/pricing). `BrowsaToolkit` returns all four tools, and `BrowsaLoader` loads scraped or crawled pages as `Document` objects.
 
 ---
 

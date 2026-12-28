@@ -1,6 +1,6 @@
 """Extract structured JSON from a page with a JSON Schema, in one call.
 
-Cost: 1 credit per page. The extraction model runs on your own Anthropic key, billed by Anthropic.
+Cost: 0.03 credits ($0.003) per page, $0.012 for a protected page. The extraction model runs on your own Anthropic key, billed by Anthropic.
 
 Run:
     pip install browsa
@@ -8,7 +8,7 @@ Run:
     BROWSA_API_KEY=agt_live_... python 03_extract_json.py [url]        (no model key)
 
 With a model key the answer has `data`, shaped by the schema. Without one it has the page's clean
-`text` and your `schema`, for a model of your own; the page still costs 1 credit.
+`text` and your `schema`, for a model of your own; the page is still charged.
 """
 import json
 import os

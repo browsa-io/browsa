@@ -118,7 +118,7 @@ Runs a plain-language task in a Phantom browser and returns the result.
 
 - **Task**: what the agent should do, at most 20,000 characters.
 - **Model**:
-  - **Browsa**, **Browsa Fast**, **Browsa Smart**: hosted tiers. No model key needed; each adds the hosted credits per task (see [Costs](#costs)).
+  - **Browsa**, **Browsa Fast**, **Browsa Smart**: hosted tiers. No model key needed; the model is included in the step price (see [Costs](#costs)).
   - **My Saved Model Key**: an Anthropic, OpenAI or Google key saved on [LLM keys](https://app.browsa.io/dashboard/llm-keys) in the Browsa dashboard. Give its ID, or leave the ID empty to use the workspace's default saved key.
   - **My Model API Key**: a key typed into the node, with an optional model name and base URL (for an Anthropic- or OpenAI-compatible server). The key is stored in the workflow, so a saved key is the safer choice.
 - **Wait for Result** (on by default): the node waits until the job ends, polling with the API's long poll (up to 30 seconds a call). Polling is free. Off: the node returns at once with the job ID; read it later with **Job > Get**.
@@ -182,22 +182,21 @@ How it works:
 
 ## Costs
 
-Browsa bills in prepaid credits that never expire. From [llms-full.txt](https://browsa.io/llms-full.txt) and [pricing](https://browsa.io/pricing), as of 2026-11-15:
+Browsa bills from a prepaid balance that never expires. From <https://browsa.io/pricing>:
 
-| What you run | Credits |
+| What you run | Price |
 |---|---|
-| Cloud browser | 1 per started 12 minutes it runs, 5 for a full hour |
-| Quick scrape, extract or screenshot | 1 per page |
-| Crawl | 1 per page |
-| Agent task, your own LLM key | browser + 1 + 1 per 5 steps |
-| Agent task on a hosted tier (`browsa`, `browsa-fast` or `browsa-smart`) | browser + 1 + 1 per 5 steps + 5 |
+| Cloud browser | $0.10 an hour, billed per minute |
+| Quick scrape, extract or screenshot | $0.003 per page ($0.012 for a protected page) |
+| Crawl | $0.003 per page ($0.012 for a protected page) |
+| Agent task, your own LLM key or `browsa` / `browsa-fast` | $0.01 per step + the browser minutes |
+| Agent task on `browsa-smart` | $0.03 per step + the browser minutes |
 | Webhooks, job status, polling, downloads | Free |
 
-- A 10-step agent task that finishes inside 12 minutes costs 4 credits with your own key, 9 on a hosted tier. A 20-step task costs 6 or 11.
-- A task that fails gets its whole browser charge back and is not charged for steps or the hosted surcharge.
+- A 10-step agent task costs $0.10 plus its browser minutes ($0.30 on `browsa-smart`); a 20-step task $0.20 ($0.60).
+- A task that fails gets its whole browser charge back and is not charged for steps.
 - With your own model key, Browsa adds no LLM markup; your provider bills you for tokens.
-- The hosted credits per task are a server setting and can change; `GET /v1/models` returns the live values.
-- Price of a credit: $0.10 (Starter, $20 for 200), $0.083 (Growth, $100 for 1,200), $0.067 (Pro, $500 for 7,500).
+- Top-ups are any amount from $5 to $2,000, with a 20% bonus from $100 and 50% from $500.
 
 ## Use it as an AI Agent tool
 

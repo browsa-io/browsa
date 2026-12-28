@@ -6,13 +6,13 @@ You need a Browsa API key: create one at <https://app.browsa.io/dashboard/keys>.
 
 | File | Language | What it does | Cost in credits |
 |---|---|---|---|
-| [`01_run_task.py`](01_run_task.py) | Python | Run an agent task on the hosted model | about 8 (capped at 10) |
-| [`02_scrape_page.py`](02_scrape_page.py) | Python | A page as Markdown | 1 per page |
-| [`03_extract_json.py`](03_extract_json.py) | Python | JSON from a page, with a JSON Schema (your Anthropic key runs the extraction) | 1 per page |
-| [`04_screenshot.py`](04_screenshot.py) | Python | A PNG screenshot saved to a file | 1 per page |
+| [`01_run_task.py`](01_run_task.py) | Python | Run an agent task on the hosted model | under 1 (capped at 10) |
+| [`02_scrape_page.py`](02_scrape_page.py) | Python | A page as Markdown | 0.03 per page |
+| [`03_extract_json.py`](03_extract_json.py) | Python | JSON from a page, with a JSON Schema (your Anthropic key runs the extraction) | 0.03 per page |
+| [`04_screenshot.py`](04_screenshot.py) | Python | A PNG screenshot saved to a file | 0.03 per page |
 | [`05_solve_turnstile.py`](05_solve_turnstile.py) | Python | Solve a Turnstile captcha, report the result | 0.008 per solved token |
 | [`06_captcha_callback_receiver.py`](06_captcha_callback_receiver.py) | Python | Endpoint for captcha callbacks: host check, signature, duplicates | 0 |
-| [`07_run_task.ts`](07_run_task.ts) | TypeScript | Run an agent task on the hosted model | about 8 (capped at 10) |
+| [`07_run_task.ts`](07_run_task.ts) | TypeScript | Run an agent task on the hosted model | under 1 (capped at 10) |
 | [`08_balance_and_models.ts`](08_balance_and_models.ts) | TypeScript | Credit balance and hosted model tiers | 0 |
 | [`09_text_question_captcha.ts`](09_text_question_captcha.ts) | TypeScript | Answer a captcha question asked in words | 0.004 per solved question |
 | [`10_webhook_receiver.ts`](10_webhook_receiver.ts) | TypeScript | Endpoint for webhooks, with signature check | 0 |

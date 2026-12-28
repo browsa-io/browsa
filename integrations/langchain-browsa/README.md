@@ -203,21 +203,21 @@ API errors (bad key, no credits, rate limit) raise `langchain_core.tools.ToolExc
 
 ## Costs
 
-Browsa bills in prepaid credits that never expire. From <https://browsa.io/pricing>:
+Browsa bills from a prepaid balance that never expires. From <https://browsa.io/pricing>:
 
-| What you run | Credits |
+| What you run | Price |
 |---|---|
-| Cloud browser | 1 per started 12 minutes it runs, 5 for a full hour |
-| Quick scrape, extract or screenshot | 1 per page |
-| Batch of URLs | 1 per URL |
-| Agent task, your own LLM key | browser + 1 + 1 per 5 steps |
-| Agent task on a hosted tier (`"llm": "browsa"`, `"browsa-fast"` or `"browsa-smart"`) | browser + 1 + 1 per 5 steps + 5 |
+| Cloud browser | $0.10 an hour, billed per minute |
+| Quick scrape, extract or screenshot | $0.003 per page ($0.012 for a protected page) |
+| Batch of URLs | $0.003 per URL ($0.012 protected) |
+| Agent task, your own LLM key or `browsa` / `browsa-fast` | $0.01 per step + the browser minutes |
+| Agent task on `browsa-smart` | $0.03 per step + the browser minutes |
 
-Worked examples from the pricing page: a 10-step agent task that finishes inside 12 minutes costs 4 credits with your own key, 9 on a hosted tier. A 20-step task costs 6 or 11. A task that fails gets its whole browser charge back and is not charged for steps or the hosted surcharge. With your own model key, Browsa adds no LLM markup; your provider bills you for tokens.
+A 10-step agent task costs $0.10 plus its browser minutes ($0.30 on `browsa-smart`); a 20-step task $0.20 ($0.60). A task that fails gets its whole browser charge back and is not charged for steps. With your own model key, Browsa adds no LLM markup; your provider bills you for tokens.
 
-The tier credits are a server setting and can change; `browsa.Client(...).models()` returns the live values. Use `max_credits` on `BrowsaTaskTool` to cap what one task may spend.
+Use `max_credits` on `BrowsaTaskTool` to cap what one task may spend (1 credit = $0.10).
 
-Credit packs: Starter $20 for 200 credits, Growth $100 for 1,200 credits, Pro $500 for 7,500 credits. New accounts get $1 of free credits after email verification.
+Top-ups are any amount from $5 to $2,000, with a 20% bonus from $100 and 50% from $500. New accounts get $1 of free credits after email verification.
 
 ## Development
 

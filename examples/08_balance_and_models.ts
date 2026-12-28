@@ -1,4 +1,4 @@
-// Print the credit balance and the hosted model tiers with what each adds per task.
+// Print the credit balance and the hosted model tiers with their prices.
 //
 // Cost: 0 credits (both calls are free and read-only).
 //
@@ -15,6 +15,6 @@ console.log("balance:", credits.balance, "credits");
 const models = await client.models();
 for (const tier of models.hosted) {
   const mark = tier.default ? " (default)" : "";
-  console.log(`${tier.id}${mark}: ${tier.model}, +${tier.creditsPerTask} credits per task`);
+  console.log(`${tier.id}${mark}: ${tier.model}, $${tier.stepPriceUsd} per step`);
 }
 console.log("own key providers:", models.ownKey.providers.join(", "));

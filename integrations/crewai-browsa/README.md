@@ -2,12 +2,12 @@
 
 [CrewAI](https://www.crewai.com/) tools for [Browsa](https://browsa.io), cloud browsers for AI agents. Your crew gets Phantom, Browsa's cloud browser, to run browser tasks in plain language and to scrape, extract and screenshot pages.
 
-| Tool | What the agent gets | Credits |
+| Tool | What the agent gets | Price |
 |---|---|---|
-| `BrowsaTaskTool` | A browser agent that opens sites, clicks, types and returns the answer (text, or JSON from an `output_schema`) | browser + 1 + 1 per 5 steps, + 5 on a hosted tier |
-| `BrowsaScrapeTool` | One rendered page as Markdown and links | 1 per page |
-| `BrowsaExtractTool` | Fields you describe from one page, as JSON | 1 per page |
-| `BrowsaScreenshotTool` | A PNG of a page, saved to a file | 1 per page |
+| `BrowsaTaskTool` | A browser agent that opens sites, clicks, types and returns the answer (text, or JSON from an `output_schema`) | $0.01 per step ($0.03 on `browsa-smart`) + browser minutes |
+| `BrowsaScrapeTool` | One rendered page as Markdown and links | $0.003 per page |
+| `BrowsaExtractTool` | Fields you describe from one page, as JSON | $0.003 per page |
+| `BrowsaScreenshotTool` | A PNG of a page, saved to a file | $0.003 per page |
 
 ## Install
 
@@ -53,7 +53,7 @@ Your crew's own model is configured as usual in CrewAI. `BrowsaTaskTool` runs a 
 
 ## Example: a research crew
 
-A researcher reads live pages and a writer turns the notes into a brief. The researcher reads known URLs with the scrape tool (1 credit) and uses a browser task only when it must click or search. Full file: [`examples/research_crew.py`](examples/research_crew.py).
+A researcher reads live pages and a writer turns the notes into a brief. The researcher reads known URLs with the scrape tool ($0.003) and uses a browser task only when it must click or search. Full file: [`examples/research_crew.py`](examples/research_crew.py).
 
 ```python
 from crewai import Agent, Crew, Process, Task
@@ -211,19 +211,19 @@ All tools also have `_arun`, so they work in async crews.
 
 From <https://browsa.io/pricing>:
 
-| What you run | Credits |
+| What you run | Price |
 |---|---|
-| Cloud browser | 1 per started 12 minutes it runs, 5 for a full hour |
-| Quick scrape, extract or screenshot | 1 per page |
-| Agent task, your own LLM key | browser + 1 + 1 per 5 steps |
-| Agent task on a hosted tier (`"llm": "browsa"`, `"browsa-fast"` or `"browsa-smart"`) | browser + 1 + 1 per 5 steps + 5 |
+| Cloud browser | $0.10 an hour, billed per minute |
+| Quick scrape, extract or screenshot | $0.003 per page ($0.012 for a protected page) |
+| Agent task, your own LLM key or `browsa` / `browsa-fast` | $0.01 per step + the browser minutes |
+| Agent task on `browsa-smart` | $0.03 per step + the browser minutes |
 
-- A 10-step agent task that finishes inside 12 minutes costs 4 credits with your own key, 9 on a hosted tier. A 20-step task costs 6 or 11.
-- A task that fails gets its whole browser charge back and is not charged for steps or the hosted surcharge. With your own model key, Browsa adds no LLM markup; your provider bills you for tokens.
-- Credit packs: Starter $20 for 200 credits, Growth $100 for 1,200, Pro $500 for 7,500. Credits never expire. No subscription.
+- A 10-step agent task costs $0.10 plus its browser minutes ($0.30 on `browsa-smart`); a 20-step task $0.20 ($0.60).
+- A task that fails gets its whole browser charge back and is not charged for steps. With your own model key, Browsa adds no LLM markup; your provider bills you for tokens.
+- Top-ups are any amount from $5 to $2,000, with a 20% bonus from $100 and 50% from $500. Credits never expire. No subscription.
 - A workspace has 6 browser slots; a request with every slot in use gets `429 TOO_MANY_REQUESTS` and is not charged. The tool reports it as a retryable failure.
 
-Set `max_credits` on `BrowsaTaskTool` to cap what one task may charge.
+Set `max_credits` on `BrowsaTaskTool` to cap what one task may charge (1 credit = $0.10).
 
 ## Development
 

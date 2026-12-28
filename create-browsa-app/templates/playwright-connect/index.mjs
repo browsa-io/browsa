@@ -1,5 +1,5 @@
 // Start a Phantom cloud browser, connect Playwright over CDP, then always stop it.
-// The browser is billed per started 12 minutes, so the finally block matters.
+// The browser is billed per minute ($0.10 an hour), so the finally block matters.
 import { Client } from "browsa";
 import { chromium } from "playwright";
 

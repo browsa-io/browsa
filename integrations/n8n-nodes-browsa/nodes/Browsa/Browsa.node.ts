@@ -499,7 +499,7 @@ export class Browsa implements INodeType {
 						name: 'Browsa (Hosted)',
 						value: 'browsa',
 						description:
-							'Default hosted tier. No model key needed; adds the hosted credits per task.',
+							'Default hosted tier. No model key needed; the model is included in the step price.',
 					},
 					{
 						name: 'Browsa Fast (Hosted)',
@@ -516,13 +516,13 @@ export class Browsa implements INodeType {
 						name: 'My Model API Key',
 						value: 'apiKey',
 						description:
-							'An Anthropic, OpenAI or Google key, or one for an OpenAI-compatible server. No hosted credits; your provider bills the tokens.',
+							'An Anthropic, OpenAI or Google key, or one for an OpenAI-compatible server. Your provider bills the tokens.',
 					},
 					{
 						name: 'My Saved Model Key',
 						value: 'savedKey',
 						description:
-							'An Anthropic, OpenAI or Google key saved in the Browsa dashboard. No hosted credits; your provider bills the tokens.',
+							'An Anthropic, OpenAI or Google key saved in the Browsa dashboard. Your provider bills the tokens.',
 					},
 				],
 				description: 'Which model drives the browser',
@@ -942,7 +942,7 @@ export class Browsa implements INodeType {
 				typeOptions: { minValue: 1, maxValue: 200 },
 				default: 25,
 				displayOptions: { show: { resource: ['page'], operation: ['crawl'] } },
-				description: 'Most pages to scrape. Each page costs 1 credit.',
+				description: 'Most pages to scrape. Each page costs $0.003 ($0.012 protected).',
 			},
 			{
 				displayName: 'Crawl Formats',

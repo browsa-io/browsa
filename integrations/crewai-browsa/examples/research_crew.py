@@ -10,8 +10,8 @@ from crewai import Agent, Crew, Process, Task
 
 from crewai_browsa import BrowsaExtractTool, BrowsaScrapeTool, BrowsaTaskTool
 
-scrape = BrowsaScrapeTool()  # 1 credit per page
-extract = BrowsaExtractTool()  # 1 credit per page
+scrape = BrowsaScrapeTool()  # $0.003 per page
+extract = BrowsaExtractTool()  # $0.003 per page
 browse = BrowsaTaskTool(max_steps=25)  # hosted tier "browsa" by default
 
 researcher = Agent(
