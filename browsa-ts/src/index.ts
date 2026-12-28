@@ -905,6 +905,16 @@ async function loadOptional(names: string[], install: string): Promise<any> {
   throw new Error(`${names[0]} is not installed. Install it with: ${install}`);
 }
 
+const majorMinor = (v: unknown) => String(v).split(".").slice(0, 2).join(".");
+
+// The version of the installed playwright package, or undefined when it cannot be read.
+async function installedPlaywrightVersion(): Promise<string | undefined> {
+  for (const n of ["playwright", "playwright-core"]) {
+    try { const m: any = await import(/* @vite-ignore */ `${n}/package.json`, { with: { type: "json" } }); return (m.default ?? m).version; } catch { /* try the next name */ }
+  }
+  return undefined;
+}
+
 const DEFAULT_POLL_MS = 2000;
 import { VERSION } from "./version";
 export { VERSION };
@@ -4256,11 +4266,36 @@ curl -H "X-API-Key: ${this.apiKey.slice(0, 14)}..." ${cdpHttp}/json/version
     }
   }
 
-  /** Attach Playwright (`chromium.connectOverCDP`) to a running browser. Needs `playwright` installed. Returns the connected browser; the Phantom browser keeps running when you close it. */
-  async connectPlaywright(agentId: string, opts: CdpUrlOptions & { timeoutMs?: number } = {}): Promise<any> {
-    const pw = await loadOptional(["playwright", "playwright-core"], "npm install playwright");
-    const url = await this.cdpUrl(agentId, opts);
-    return pw.chromium.connectOverCDP(url, { headers: { "X-API-Key": this.apiKey }, ...(opts.timeoutMs ? { timeout: opts.timeoutMs } : {}) });
+  /**
+   * Attach Playwright to a running browser. Needs `playwright` installed. Returns the connected browser; the browser keeps running when you close it.
+   * Chrome family: `chromium.connectOverCDP`. Firefox family (`engine: "firefox"`, the answer has `playwright_ws`): `firefox.connect`,
+   * which needs the Playwright version the API pins (limits() `engine_features.firefox.playwright_version`, 1.62 now); a different
+   * major.minor logs a warning, and if the connect then fails the error says so. `opts.playwright` replaces the installed module (tests).
+   */
+  async connectPlaywright(agentId: string, opts: CdpUrlOptions & { timeoutMs?: number; playwright?: any } = {}): Promise<any> {
+    const pw = opts.playwright ?? await loadOptional(["playwright", "playwright-core"], "npm install playwright");
+    const agent: any = await this.getAgent(agentId);
+    const timeout = opts.timeoutMs ? { timeout: opts.timeoutMs } : {};
+    if (agent?.engine !== "firefox" && !agent?.playwright_ws) {
+      const url = await this.cdpUrl(agentId, opts);
+      return pw.chromium.connectOverCDP(url, { headers: { "X-API-Key": this.apiKey }, ...timeout });
+    }
+    if (!agent.playwright_ws) throw new BrowsaError(`Firefox family browser ${agentId} has no playwright_ws yet (is it running?)`, { code: "NO_PLAYWRIGHT_WS", status: 200 });
+    const pinned = await this.pinnedFirefoxPlaywright();
+    const have = opts.playwright ? opts.playwright.version : await installedPlaywrightVersion();
+    const mismatch = pinned && have && majorMinor(pinned) !== majorMinor(have) ? `Playwright ${have} is installed but the Firefox family needs ${majorMinor(pinned)}.x (npm install playwright@${majorMinor(pinned)})` : "";
+    if (mismatch) console.warn(`browsa: ${mismatch}`);
+    try {
+      return await (pw.firefox ?? pw.default?.firefox).connect(agent.playwright_ws, { headers: { "X-API-Key": this.apiKey }, ...timeout });
+    } catch (e: any) {
+      if (mismatch) e.message = `${e.message} (${mismatch})`;
+      throw e;
+    }
+  }
+
+  // The Playwright version the API pins for the Firefox family, or undefined when it does not say.
+  private async pinnedFirefoxPlaywright(): Promise<string | undefined> {
+    try { return (await this.limits()).engine_features?.firefox?.playwright_version; } catch { return undefined; }
   }
 
   /** Attach Puppeteer (`puppeteer.connect`) to a running browser. Needs `puppeteer` or `puppeteer-core` installed. */

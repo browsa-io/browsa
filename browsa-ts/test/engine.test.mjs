@@ -50,3 +50,40 @@ test("engine is left out by default", async () => {
   await c.createTask({ task: "t", llm: "browsa" });
   for (const s of seen) assert.ok(!("engine" in s.body), s.path);
 });
+
+// connectPlaywright: the Firefox family connects with firefox.connect(playwright_ws), the Chrome family over CDP.
+function fakePw(version) {
+  const calls = [];
+  return { calls, version, firefox: { connect: async (ws, o) => { calls.push(["firefox", ws, o.headers]); return { kind: "ff" }; } }, chromium: { connectOverCDP: async (u, o) => { calls.push(["cdp", u, o.headers]); return { kind: "cr" }; } } };
+}
+function pwClient(agent, limits = { engine_features: { firefox: { playwright_version: "1.62" } } }) {
+  return new Client({ apiKey: "agt_live_test", fetch: async (url) => {
+    const p = new URL(url).pathname;
+    if (p === "/v1/limits") return json(limits);
+    if (p.endsWith("/cdp")) return json({ cdp_http: "https://cdp.test/api/v1/cdp/p1" });
+    return json(agent);
+  } });
+}
+
+test("connectPlaywright uses firefox.connect for the Firefox family", async () => {
+  const pw = fakePw("1.62.3");
+  const b = await pwClient({ id: "a", engine: "firefox", playwright_ws: WS }).connectPlaywright("a", { playwright: pw });
+  assert.equal(b.kind, "ff");
+  assert.deepEqual(pw.calls, [["firefox", WS, { "X-API-Key": "agt_live_test" }]]);
+});
+
+test("connectPlaywright keeps CDP for the Chrome family", async () => {
+  const pw = fakePw("1.62.3");
+  const b = await pwClient({ id: "a", engine: "chrome" }).connectPlaywright("a", { playwright: pw });
+  assert.equal(b.kind, "cr");
+  assert.equal(pw.calls[0][0], "cdp");
+});
+
+test("connectPlaywright warns on a Playwright version other than the pinned one and adds it to a failed connect", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const pw = fakePw("1.50.0");
+  assert.equal((await pwClient({ id: "a", playwright_ws: WS }).connectPlaywright("a", { playwright: pw })).kind, "ff");
+  assert.match(warn.mock.calls[0].arguments[0], /1\.50\.0 is installed.*needs 1\.62\.x/);
+  pw.firefox.connect = async () => { throw new Error("protocol mismatch"); };
+  await assert.rejects(pwClient({ id: "a", playwright_ws: WS }).connectPlaywright("a", { playwright: pw }), /protocol mismatch.*needs 1\.62/);
+});

@@ -312,6 +312,19 @@ It does not reconnect a browser that was stopped, expired or ran out of credits:
 
 Measured on 2026-12-12 against production (`sdks/examples/reconnect-live`): attach about 1 s, recovery after a cut connection about 2.5 s.
 
+## Firefox family
+
+A browser created with `engine="firefox"` has no CDP address; it answers `playwright_ws`. `connect_playwright` sees that and uses `firefox.connect`, which needs the Playwright version the API pins (`limits()["engine_features"]["firefox"]["playwright_version"]`, 1.62 now). Another version gives a warning, and a failed connect names it. `AsyncClient` works the same, awaitable.
+
+```python
+import browsa  # pip install "playwright==1.62.*"
+client = browsa.Client(os.environ["BROWSA_API_KEY"])
+agent = client.create_agent(ttl="5m", engine="firefox")
+browser = client.connect_playwright(agent["id"])
+page = browser.new_page(); page.goto("https://example.com")
+print(page.title()); browser.close(); client.delete_agent(agent["id"])
+```
+
 ## Timeouts and retries
 
 Every call has a deadline: 30 seconds by default (`Client(timeout=30)`). Calls that create a browser can have their own: `Client(create_timeout=60)`, or `create_agent(timeout=60)` for one call.

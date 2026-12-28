@@ -22,6 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import warnings
 from typing import Any, AsyncIterator, Iterable, Iterator, List, Optional, Union
 
 from . import errors
@@ -254,6 +255,26 @@ def _cdp_retryable(e: Exception) -> bool:
     if not isinstance(e, errors.BrowsaError):
         return False
     return e.status is None or e.status in (502, 503, 504) or (e.status == 409 and e.code == "AGENT_NOT_RUNNING")
+
+
+def _major_minor(v: Any) -> str:
+    return ".".join(str(v).split(".")[:2])
+
+
+def _firefox_mismatch(pinned: Any, have: Any) -> str:
+    """Why the installed Playwright is not the one the Firefox family pins, or ''."""
+    if pinned and have and _major_minor(pinned) != _major_minor(have):
+        return (f"Playwright {have} is installed but the Firefox family needs {_major_minor(pinned)}.x "
+                f"(pip install 'playwright=={_major_minor(pinned)}.*')")
+    return ""
+
+
+def _installed_playwright() -> Optional[str]:
+    try:
+        from importlib.metadata import version
+        return version("playwright")
+    except Exception:
+        return None
 
 
 def _cdp_delay(i: int) -> float:
@@ -2321,25 +2342,45 @@ class Client:
                     f"Phantom browser {agent_id} answered without a connect address", code="NO_CDP_ADDRESS", status=200)
             return r["cdp_http"]
 
+    def _pinned_firefox_playwright(self) -> Optional[str]:
+        try:
+            return ((self.limits().get("engine_features") or {}).get("firefox") or {}).get("playwright_version")
+        except Exception:
+            return None
+
     def connect_playwright(self, agent_id: str, *, attempts: int = 5, timeout_ms: Optional[int] = None) -> Any:
-        """Attach Playwright (``chromium.connect_over_cdp``) to a running
-        browser and return the connected sync ``Browser``. Needs
-        ``playwright`` installed. Closing it leaves the Phantom browser
-        running; ``browser.close()`` also stops the Playwright driver this
-        call started."""
+        """Attach Playwright to a running browser and return the connected
+        sync ``Browser``. Needs ``playwright`` installed. Closing it leaves
+        the browser running; ``browser.close()`` also stops the Playwright
+        driver this call started. Chrome family: ``chromium.connect_over_cdp``.
+        Firefox family (``engine="firefox"``, the browser has ``playwright_ws``):
+        ``firefox.connect``, which needs the Playwright version the API pins
+        (limits() ``engine_features["firefox"]["playwright_version"]``, 1.62
+        now); another major.minor gives a warning, and the error of a failed
+        connect then names it."""
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:
             raise ImportError("playwright is not installed. Install it with: pip install playwright") from None
-        url = self.cdp_url(agent_id, attempts=attempts)
+        agent = self.get_agent(agent_id)
+        ff = agent.get("engine") == "firefox" or bool(agent.get("playwright_ws"))
+        if ff and not agent.get("playwright_ws"):
+            raise errors.BrowsaError(
+                f"Firefox family browser {agent_id} has no playwright_ws yet (is it running?)", code="NO_PLAYWRIGHT_WS", status=200)
+        url = agent["playwright_ws"] if ff else self.cdp_url(agent_id, attempts=attempts)
+        mismatch = _firefox_mismatch(self._pinned_firefox_playwright(), _installed_playwright()) if ff else ""
+        if mismatch:
+            warnings.warn(f"browsa: {mismatch}", stacklevel=2)
         pw = sync_playwright().start()
         try:
             kw: dict = {"headers": {"X-API-Key": self._t.api_key}}
             if timeout_ms:
                 kw["timeout"] = timeout_ms
-            browser = pw.chromium.connect_over_cdp(url, **kw)
-        except Exception:
+            browser = pw.firefox.connect(url, **kw) if ff else pw.chromium.connect_over_cdp(url, **kw)
+        except Exception as e:
             pw.stop()
+            if mismatch:
+                raise RuntimeError(f"{e} ({mismatch})") from e
             raise
         browser._browsa_pw = pw
         close = browser.close
@@ -3377,21 +3418,35 @@ class AsyncClient:
         return await asyncio.to_thread(self._sync.cdp_url, agent_id, **kw)
 
     async def connect_playwright(self, agent_id: str, *, attempts: int = 5, timeout_ms: Optional[int] = None) -> Any:
-        """Attach async Playwright to a running browser; see ``Client.connect_playwright``.
+        """Attach async Playwright to a running browser; see ``Client.connect_playwright``
+        (Chrome family over CDP, Firefox family with ``firefox.connect``).
         ``await browser.close()`` also stops the driver this call started."""
         try:
             from playwright.async_api import async_playwright
         except ImportError:
             raise ImportError("playwright is not installed. Install it with: pip install playwright") from None
-        url = await self.cdp_url(agent_id, attempts=attempts)
+        agent = await self.get_agent(agent_id)
+        ff = agent.get("engine") == "firefox" or bool(agent.get("playwright_ws"))
+        if ff and not agent.get("playwright_ws"):
+            raise errors.BrowsaError(
+                f"Firefox family browser {agent_id} has no playwright_ws yet (is it running?)", code="NO_PLAYWRIGHT_WS", status=200)
+        url = agent["playwright_ws"] if ff else await self.cdp_url(agent_id, attempts=attempts)
+        mismatch = ""
+        if ff:
+            pinned = await asyncio.to_thread(self._sync._pinned_firefox_playwright)
+            mismatch = _firefox_mismatch(pinned, _installed_playwright())
+        if mismatch:
+            warnings.warn(f"browsa: {mismatch}", stacklevel=2)
         pw = await async_playwright().start()
         try:
             kw: dict = {"headers": {"X-API-Key": self._sync._t.api_key}}
             if timeout_ms:
                 kw["timeout"] = timeout_ms
-            browser = await pw.chromium.connect_over_cdp(url, **kw)
-        except Exception:
+            browser = await (pw.firefox.connect(url, **kw) if ff else pw.chromium.connect_over_cdp(url, **kw))
+        except Exception as e:
             await pw.stop()
+            if mismatch:
+                raise RuntimeError(f"{e} ({mismatch})") from e
             raise
         browser._browsa_pw = pw
         close = browser.close

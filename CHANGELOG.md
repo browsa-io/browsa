@@ -2,6 +2,12 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.26.0 (npm `browsa` and PyPI `browsa`) and `@browsa/mcp` 0.25.0, 2026-12-28
+
+- New: `connectPlaywright` (Python `connect_playwright`, sync and async) connects a Firefox family browser (`engine: "firefox"`, the answer has `playwright_ws`) with Playwright's `firefox.connect`; the Chrome family still uses CDP. It warns when the installed Playwright major.minor differs from the one the API pins (`limits()` `engine_features.firefox.playwright_version`, 1.62), and a failed connect names the mismatch.
+- `@browsa/mcp`: the `start_browser` `engine` description says the tool only returns the address and that CDP-driving tools need the Chrome family.
+- No breaking change.
+
 ## 0.25.0 (npm `browsa` and PyPI `browsa`) and `@browsa/mcp` 0.24.0, 2026-12-28
 
 - New: `updateSchedule(id, { enabled, name, intervalSeconds })` (Python `update_schedule(id, enabled=, name=, interval_seconds=)`, also on `AsyncClient`) sends `PATCH /v1/schedules/{id}`; fields left out stay as they are. `setScheduleEnabled` stays.

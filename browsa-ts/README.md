@@ -335,6 +335,19 @@ It does not reconnect a browser that was stopped, expired or ran out of credits:
 
 Measured on 2026-12-12 against production (`sdks/examples/reconnect-live`): attach about 1 s, recovery after a cut connection about 2.5 s.
 
+## Firefox family
+
+A browser created with `engine: "firefox"` has no CDP address; it answers `playwright_ws`. `connectPlaywright` sees that and uses `firefox.connect`, which needs the Playwright version the API pins (`limits()` `engine_features.firefox.playwright_version`, 1.62 now). Another version logs a warning, and a failed connect names it.
+
+```ts
+import { Client } from "browsa"; // npm install playwright@1.62
+const client = new Client({ apiKey: process.env.BROWSA_API_KEY! });
+const agent = await client.createAgent({ ttl: "5m", engine: "firefox" });
+const browser = await client.connectPlaywright(agent.id);
+const page = await browser.newPage(); await page.goto("https://example.com");
+console.log(await page.title()); await browser.close(); await client.deleteAgent(agent.id);
+```
+
 ## Timeouts and retries
 
 Every call has a deadline: 30 seconds by default (`new Client({ timeoutMs })`). Calls that create a browser can have their own: `new Client({ createTimeoutMs: 60_000 })`, or `createAgent({ timeoutMs })` for one call.
