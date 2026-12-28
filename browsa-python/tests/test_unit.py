@@ -1163,3 +1163,12 @@ def test_scrape_sends_proxy_network_none():
     c._t = _RecordingTransport({"url": "https://x"})
     c.scrape("https://x", proxy={"network": "none"})
     assert c._t.calls[0][2]["proxy"] == {"network": "none"}
+
+
+def test_update_schedule_sends_only_given_fields():
+    c = _client({"id": "s1", "interval_seconds": 7200, "enabled": False, "name": "n"})
+    s = c.update_schedule("s1", enabled=False, interval_seconds=7200)
+    assert s.id == "s1" and s.enabled is False
+    method, path, body = c._t.calls[0]
+    assert (method, path) == ("PATCH", "/v1/schedules/s1")
+    assert body == {"enabled": False, "interval_seconds": 7200}

@@ -1345,6 +1345,16 @@ class Client:
         return Schedule.from_response(
             self._t.request("PATCH", f"/v1/schedules/{schedule_id}", body={"enabled": enabled}))
 
+    def update_schedule(self, schedule_id: str, *, enabled: Optional[bool] = None,
+                        name: Optional[str] = None,
+                        interval_seconds: Optional[int] = None) -> Schedule:
+        """PATCH /v1/schedules/:id — change ``enabled``, ``name`` and/or
+        ``interval_seconds`` (3600–2592000); fields left out stay as they are."""
+        body = {k: v for k, v in (("enabled", enabled), ("name", name),
+                                  ("interval_seconds", interval_seconds)) if v is not None}
+        return Schedule.from_response(
+            self._t.request("PATCH", f"/v1/schedules/{schedule_id}", body=body))
+
     def delete_schedule(self, schedule_id: str) -> None:
         """DELETE /v1/schedules/:id."""
         self._t.request("DELETE", f"/v1/schedules/{schedule_id}")
@@ -1766,7 +1776,7 @@ class Client:
     def crawl(self, start_url: str, *, max_pages: int = 25,
               async_: bool = True, **opts: Any) -> dict:
         """POST /v1/quick/crawl — BFS crawl starting from `start_url`, capped at
-        `max_pages`. Async by default."""
+        `max_pages` (default 25, at most 200). Async by default."""
         body: dict = {"start_url": start_url, "max_pages": max_pages}
         body.update(opts)
         path = "/v1/quick/crawl" + ("?async=true" if async_ else "")
@@ -3192,6 +3202,9 @@ class AsyncClient:
 
     async def set_schedule_enabled(self, schedule_id: str, enabled: bool) -> Schedule:
         return await asyncio.to_thread(self._sync.set_schedule_enabled, schedule_id, enabled)
+
+    async def update_schedule(self, schedule_id: str, **fields: Any) -> Schedule:
+        return await asyncio.to_thread(self._sync.update_schedule, schedule_id, **fields)
 
     async def delete_schedule(self, schedule_id: str) -> None:
         await asyncio.to_thread(self._sync.delete_schedule, schedule_id)

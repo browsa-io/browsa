@@ -150,6 +150,8 @@ try {
 }
 ```
 
+`updateSchedule(id, { enabled, name, intervalSeconds })` changes a schedule; fields left out stay as they are (`setScheduleEnabled` pauses or resumes).
+
 `createSchedule({ ..., profileId })` runs every scheduled task on the profile (a run that finds it busy is skipped until the next one); the schedule's `agentId` is the profile. `getProfile` also returns the size of the profile's saved data (`storage_bytes`, `storage_measured_at`, `storage_included_bytes`, `storage_extra_usd_per_30d`, `storage_over_limit`) and, when the API sends them, `state` (`open`, `closed`, `creating`, `failed`, `deleted` or `trashed`) and `used_by` (its robots, its schedules and the job running on it). A session's `started_by` says what started it (a task, a robot row, a schedule). From the shell: `browsa fetch <url> --profile-id <profile id>` and `browsa extract <url> --prompt "..." --profile-id <profile id>`; `browsa profiles get <profile id>` prints the state and size.
 
 ## Saved LLM keys

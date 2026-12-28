@@ -16,6 +16,7 @@ const routes = {
   "POST /v1/quick/scrape": (b) => (b.agent_id === "agt_busy" ? IN_USE : { url: b.url, http_status: 200, markdown: "# Inside", agent_id: b.agent_id }),
   "POST /v1/tasks": (b) => (b.agent_id === "agt_busy" || b.profile_id === "agt_busy" ? IN_USE : [202, { id: "j1", status: "queued" }]),
   "POST /v1/schedules": () => [201, { id: "sc1", name: "n", interval_seconds: 3600, enabled: true, agent_id: "agt_p1" }],
+  "PATCH /v1/schedules/sc1": (b) => ({ id: "sc1", name: b.name ?? "n", interval_seconds: b.interval_seconds ?? 3600, enabled: b.enabled ?? true }),
   "GET /v1/robots": () => ({ robots: [{ id: "rb1", name: "R", status: "active", profile_id: "agt_p1", inputs: [], health: {} }] }),
   "POST /v1/robots/rb1/run": () => [202, { id: "rr1", robot_id: "rb1", status: "queued", rows_total: 1 }],
   "GET /v1/profiles": () => ({ agents: [PROFILE] }),
@@ -58,6 +59,15 @@ describe("jobs on a saved profile", () => {
     const r = await mcp.call("create_schedule", { task: "t", interval_seconds: 3600, llm: "browsa", profile_id: "agt_p1" });
     assert.ok(!r.isError, r.text);
     assert.equal(api.last("/v1/schedules").body.profile_id, "agt_p1");
+  });
+
+  test("update_schedule sends only the fields given", async () => {
+    const r = await mcp.call("update_schedule", { schedule_id: "sc1", name: "daily", interval_seconds: 86400 });
+    assert.ok(!r.isError, r.text);
+    assert.deepEqual(api.last("/v1/schedules/sc1").body, { name: "daily", interval_seconds: 86400 });
+    assert.equal(JSON.parse(r.text).interval_seconds, 86400);
+    await mcp.call("update_schedule", { schedule_id: "sc1", enabled: false });
+    assert.deepEqual(api.last("/v1/schedules/sc1").body, { enabled: false });
   });
 
   test("list_robots shows the robot's profile", async () => {

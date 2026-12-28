@@ -2,6 +2,13 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.25.0 (npm `browsa` and PyPI `browsa`) and `@browsa/mcp` 0.24.0, 2026-12-28
+
+- New: `updateSchedule(id, { enabled, name, intervalSeconds })` (Python `update_schedule(id, enabled=, name=, interval_seconds=)`, also on `AsyncClient`) sends `PATCH /v1/schedules/{id}`; fields left out stay as they are. `setScheduleEnabled` stays.
+- `@browsa/mcp` 0.24.0: new tool `update_schedule` in the `schedules` group (pause, rename or change the interval).
+- Docs: `crawl` says `maxPages` / `max_pages` is at most 200 (default 25).
+- No breaking change.
+
 ## 0.24.1 (npm `browsa` and PyPI `browsa`) and `@browsa/mcp` 0.23.0, 2026-12-28
 
 - Fix: the `FingerprintCheck` type (TypeScript and Python) now lists `"android"` among the systems and types `exit` as `"home"` or `"datacenter"`, as the API returns them. README text names Android (phone).

@@ -148,6 +148,8 @@ except browsa.ProfileError as e:
         raise
 ```
 
+`update_schedule(id, enabled=, name=, interval_seconds=)` changes a schedule; fields left out stay as they are (`set_schedule_enabled` pauses or resumes). `AsyncClient` has it too.
+
 `create_schedule(..., profile_id=...)` runs every scheduled task on the profile (a run that finds it busy is skipped until the next one); the schedule's `agent_id` is the profile. `get_profile` also returns the size of the profile's saved data (`storage_bytes`, `storage_measured_at`, `storage_included_bytes`, `storage_extra_usd_per_30d`, `storage_over_limit`) and, when the API sends them, `state` (`open`, `closed`, `creating`, `failed`, `deleted` or `trashed`) and `used_by` (its robots, its schedules and the job running on it). A session's `started_by` says what started it (a task, a robot row, a schedule). `AsyncClient` takes the same arguments.
 
 ## Saved LLM keys

@@ -53,6 +53,7 @@ export const ANNOTATIONS: Record<string, ToolAnnotations> = {
   // schedules
   create_schedule: write("Create a schedule"),
   list_schedules: read("List schedules"),
+  update_schedule: write("Update a schedule", { idempotentHint: true }),
   // webhooks
   list_webhooks: read("List webhooks"),
   create_webhook: write("Create a webhook"),

@@ -3471,6 +3471,16 @@ export class Client {
     return snakeToSchedule(r);
   }
 
+  /** PATCH /v1/schedules/:id — change `enabled`, `name` and/or `intervalSeconds` (3600 to 2592000); fields left out stay as they are. */
+  async updateSchedule(id: string, opts: { enabled?: boolean; name?: string; intervalSeconds?: number }): Promise<Schedule> {
+    const body: Record<string, unknown> = {};
+    if (opts.enabled !== undefined) body.enabled = opts.enabled;
+    if (opts.name !== undefined) body.name = opts.name;
+    if (opts.intervalSeconds !== undefined) body.interval_seconds = opts.intervalSeconds;
+    const r = await this.request<Record<string, any>>("PATCH", `/v1/schedules/${encodeURIComponent(id)}`, { body });
+    return snakeToSchedule(r);
+  }
+
   /** DELETE /v1/schedules/:id. */
   async deleteSchedule(id: string): Promise<void> {
     await this.request("DELETE", `/v1/schedules/${encodeURIComponent(id)}`);
@@ -3791,6 +3801,7 @@ export class Client {
     return this.request("POST", "/v1/quick/batch", { body: { urls, ...rest }, timeoutMs: 300_000 });
   }
 
+  /** `maxPages` is 25 by default and at most 200 (the API answers 400 above that). */
   async crawl(startUrl: string, opts: { maxPages?: number; async?: boolean; [k: string]: any } = {}): Promise<Record<string, any>> {
     const { async: isAsync, maxPages, ...rest } = opts;
     return this.request("POST", "/v1/quick/crawl" + (isAsync === false ? "" : "?async=true"), {

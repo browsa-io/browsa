@@ -148,7 +148,7 @@ describe("core tools: catalog", () => {
     const all = await mcp.tools();
     names = all.map((t) => t.name);
     for (const n of ["run_task", "get_job", "cancel_job", "respond_to_job", "start_browser", "stop_browser", "proxy_network", "list_browsers",
-      "credits", "list_webhooks", "create_webhook", "delete_webhook", "list_identities", "create_schedule", "list_schedules", "list_llm_keys",
+      "credits", "list_webhooks", "create_webhook", "delete_webhook", "list_identities", "create_schedule", "list_schedules", "update_schedule", "list_llm_keys",
       "list_models", "list_job_files", "list_robots", "run_robot", "get_robot_run", "solve_captcha_task", ...CORE]) {
       assert.ok(names.includes(n), `all lacks ${n}`);
     }

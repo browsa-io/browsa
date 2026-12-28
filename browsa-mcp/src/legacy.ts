@@ -5,7 +5,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { Client } from "browsa";
-import { apiGet, apiPost, apiPostForm, BrowsaError } from "./api.js";
+import { apiGet, apiPatch, apiPost, apiPostForm, BrowsaError } from "./api.js";
 import { viewOf } from "./core.js";
 import { captchaCall, runCaptchaTask } from "./captcha/client.js";
 import { chargedCredits, guardedSolve, priceOf } from "./captcha/tools.js";
@@ -390,6 +390,22 @@ export const legacyTools = [
     name: "list_schedules",
     description: "List this workspace's scheduled tasks (id, task, interval, next run, run count). Secrets redacted.",
     inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "update_schedule",
+    description:
+      "Change a schedule: pause or resume it (enabled), rename it, or change its interval (3600 to 2592000 seconds). " +
+      "Fields left out stay as they are. Find the id with list_schedules.",
+    inputSchema: {
+      type: "object",
+      required: ["schedule_id"],
+      properties: {
+        schedule_id: { type: "string", description: "Schedule id." },
+        enabled: { type: "boolean", description: "false pauses the schedule, true resumes it." },
+        name: { type: "string", description: "New label." },
+        interval_seconds: { type: "integer", description: "New run interval in seconds. 3600 (1h) – 2592000 (30d).", minimum: 3600, maximum: 2592000 },
+      },
+    },
   },
   {
     name: "list_llm_keys",
@@ -1091,6 +1107,14 @@ export async function callLegacy(name: string, args: Record<string, any>) {
             next_run_at: s.nextRunAt, run_count: s.runCount,
           })),
         );
+      case "update_schedule": {
+        const body: Record<string, unknown> = {};
+        if (args.enabled !== undefined) body.enabled = args.enabled;
+        if (args.name !== undefined) body.name = args.name;
+        if (args.interval_seconds !== undefined) body.interval_seconds = args.interval_seconds;
+        const s = await apiPatch(`/v1/schedules/${encodeURIComponent(args.schedule_id)}`, body);
+        return ok({ id: s.id, name: s.name, interval_seconds: s.interval_seconds, enabled: s.enabled, next_run_at: s.next_run_at });
+      }
       case "list_job_files":
         return ok(await client.listJobFiles(args.job_id));
       case "list_llm_keys":

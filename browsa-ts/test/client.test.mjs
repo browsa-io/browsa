@@ -844,3 +844,12 @@ test("connect uses the API's CDP address whatever its host; the fallback is cdp.
   }
   await assert.rejects(() => agentReply({ id: "agt_1", status: "stopped" }).connect("agt_1"), /no CDP URL/);
 });
+
+test("updateSchedule PATCHes only the given fields", async () => {
+  const { c, calls } = recordingClient({ id: "s1", interval_seconds: 7200, enabled: false, name: "n" });
+  const s = await c.updateSchedule("s1", { enabled: false, intervalSeconds: 7200 });
+  assert.equal(s.intervalSeconds, 7200);
+  assert.equal(calls[0].method, "PATCH");
+  assert.equal(calls[0].path, "/v1/schedules/s1");
+  assert.deepEqual(calls[0].body, { enabled: false, interval_seconds: 7200 });
+});

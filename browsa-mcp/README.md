@@ -209,7 +209,7 @@ Everything else from 0.5 is in groups you turn on with `BROWSA_MCP_TOOLS` (comma
 |---|---|
 | `tasks` | `run_task`, `get_job`, `cancel_job`, `respond_to_job`, `list_job_files` |
 | `robots` | `list_robots`, `run_robot`, `get_robot_run` |
-| `schedules` | `create_schedule`, `list_schedules` |
+| `schedules` | `create_schedule`, `list_schedules`, `update_schedule` (pause, rename or change the interval) |
 | `webhooks` | `list_webhooks`, `create_webhook`, `delete_webhook` |
 | `cdp` | `start_browser`, `stop_browser` (a CDP address, to drive the browser from your own code) |
 | `computer` | `computer` (one pixel-coordinate action in a running Phantom browser, for models that work from screenshots: screenshot, mouse_move, left_click, right_click, double_click, drag, scroll, key, type, wait; free; x and y are viewport pixels, divide a point read off the screenshot by the answer's `screenshot.scale`, or send `space: "screenshot"` and the server divides) |
@@ -286,14 +286,14 @@ The tool definitions a client loads before the first message, per setting. Token
 | the captcha API tools | `captcha,-core` | 3 | 765 |
 | `tasks` | `tasks,-core` | 5 | 1,749 |
 | `robots` | `robots,-core` | 3 | 549 |
-| `schedules` | `schedules,-core` | 2 | 539 |
+| `schedules` | `schedules,-core` | 3 | 727 |
 | `webhooks` | `webhooks,-core` | 3 | 281 |
 | `cdp` | `cdp,-core` | 2 | 1,013 |
 | `computer` | `computer,-core` | 1 | 481 |
 | `profiles` | `profiles,-core` | 29 | 7,402 |
 | `fingerprints` | `fingerprints,-core` | 3 | 431 |
 | `admin` | `admin,-core` | 6 | 643 |
-| everything | `all` | 71 | 16,656 |
+| everything | `all` | 72 | 16,843 |
 
 A group adds its row to the default's 1,953. Prompts are fetched only when picked and add nothing. The annotations are about 200 of the default's tokens (0.8.0 listed the same nine tools in 1,244).
 
@@ -303,7 +303,7 @@ A group adds its row to the default's 1,953. Prompts are fetched only when picke
 |---|---|
 | Read-only (`readOnlyHint: true`): changes nothing, spends nothing | `observe`, `read`, `screenshot`, `secrets`, `get_job`, `list_job_files`, `list_robots`, `get_robot_run`, `list_schedules`, `list_webhooks`, `list_captcha_types`, `detect_captcha`, `captcha_allowance`, `credits`, `list_browsers`, `list_identities`, `list_profiles`, `profile_runs`, `list_trashed_profiles`, `get_profile`, `profile_tags`, `limits`, `fingerprint_checks`, `generate_fingerprints`, `verified_fingerprint`, `network_log`, `proxy_network`, `list_llm_keys`, `list_models` |
 | Can change something for good (`destructiveHint: true`) | `act`, `computer`, `flow`, `run_task`, `run_robot` (the page decides what a click does), `close`, `stop_browser`, `close_profile`, `delete_profile`, `bulk_profiles`, `cancel_job`, `delete_webhook` |
-| Writes, not destructive | `open`, `handoff`, `respond_to_job`, `create_schedule`, `create_webhook`, `start_browser`, `upload`, `create_profile`, `open_profile`, `update_profile`, `clone_profile`, `restore_profile`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`, `solve_captcha_task`, `solve_captcha_on_page`, `report_captcha_result` |
+| Writes, not destructive | `open`, `handoff`, `respond_to_job`, `create_schedule`, `update_schedule`, `create_webhook`, `start_browser`, `upload`, `create_profile`, `open_profile`, `update_profile`, `clone_profile`, `restore_profile`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`, `solve_captcha_task`, `solve_captcha_on_page`, `report_captcha_result` |
 
 `detect_captcha` and `captcha_allowance` also say `openWorldHint: false`: they run inside the server process and make no request.
 
