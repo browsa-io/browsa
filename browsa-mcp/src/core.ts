@@ -149,8 +149,9 @@ export const coreTools = [
       properties: {
         url: { type: "string" },
         format: { type: "string", enum: ["markdown", "html", "text", "data"], description: "Default markdown." },
+        main_content: { type: "boolean", description: "Markdown without menus, header, footer and side columns." },
         wait_ms: { type: "integer", description: "Default 3000 after load; with wait_until load or stable, the deadline (default 15000, max 60000)." },
-        wait_until: { type: "string", enum: ["fixed", "load", "stable", "networkidle"], description: "Default fixed. stable: wait until the page goes quiet; for when no selector is known; check ready.deadline_hit." },
+        wait_until: { type: "string", enum: ["fixed", "load", "stable", "networkidle"], description: "Default fixed. stable: until the page goes quiet." },
         wait_for: { type: "string", description: "CSS selector that must match (not inside iframes or shadow DOM). Try first when known." },
         wait_for_response: {
           type: "object",
@@ -724,6 +725,7 @@ async function fetchPage(args: Record<string, any>): Promise<string> {
   const format = args.format ?? "markdown";
   if (!["markdown", "html", "text", "data"].includes(format)) throw new ToolError("error: format must be markdown, html, text or data\nnext: call again with one of them");
   const body: Record<string, any> = { url, formats: [format] };
+  if (args.main_content != null) body.main_content = args.main_content;
   if (args.wait_ms != null) body.wait_ms = args.wait_ms;
   if (args.wait_until != null) body.wait_until = args.wait_until;
   if (args.wait_for != null) body.wait_for = args.wait_for;
@@ -741,6 +743,7 @@ async function fetchPage(args: Record<string, any>): Promise<string> {
   if (r.ready) lines.push(`ready: ${r.ready.mode}, waited ${r.ready.waited_ms} ms${r.ready.deadline_hit ? ", deadline hit: the page was read as it was" : ""}`);
   if (r.data_truncated) lines.push("data_truncated: the largest parts of the data were left out (2 MB limit)");
   if (r.challenge?.kind === "login_required") lines.push("next: this page needs a sign-in (not charged); pass the id of a signed-in saved profile as profile");
+  else if (r.challenge?.kind === "agents_refused") lines.push("next: stop here; the site says it does not allow AI agents (not charged). Do not open it in a browser; tell the user");
   else if (empty) lines.push("next: EMPTY_PAGE, the page had no content (not charged); raise wait_ms or call open");
   else if (r.blocked) lines.push("next: the site blocked this fetch; call open to load it in a real browser");
   else if (r.ready?.deadline_hit) lines.push("next: if content is missing, raise wait_ms or use wait_for / wait_for_response, or call open");

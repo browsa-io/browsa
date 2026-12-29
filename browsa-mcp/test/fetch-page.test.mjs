@@ -19,6 +19,7 @@ describe("fetch_page", () => {
         if (b.url.includes("ready")) return PAGE({ ready: { mode: "stable", waited_ms: 1840, deadline_hit: false } });
         if (b.url.includes("late")) return PAGE({ ready: { mode: "load", waited_ms: 15000, deadline_hit: true } });
         if (b.url.includes("signin")) return PAGE({ blocked: true, markdown: "", error_code: "BLOCKED", challenge: { kind: "login_required" } });
+        if (b.url.includes("noagents")) return PAGE({ blocked: true, markdown: "", error_code: "BLOCKED", challenge: { kind: "agents_refused" } });
         if (b.url.includes("empty")) return PAGE({ markdown: "", error_code: "EMPTY_PAGE" });
         if (b.formats[0] === "data") return PAGE({ markdown: undefined, data: { json_ld: [{ name: "Book" }] }, data_truncated: true });
         if (b.formats[0] === "text") return PAGE({ markdown: undefined, text: "plain words" });
@@ -32,7 +33,7 @@ describe("fetch_page", () => {
   test("listed with the wait inputs, annotated, no em dash", async () => {
     const t = (await mcp.tools()).find((x) => x.name === "fetch_page");
     assert.deepEqual(t.inputSchema.required, ["url"]);
-    assert.deepEqual(Object.keys(t.inputSchema.properties), ["url", "format", "wait_ms", "wait_until", "wait_for", "wait_for_response", "proxy", "profile", "max_chars"]);
+    assert.deepEqual(Object.keys(t.inputSchema.properties), ["url", "format", "main_content", "wait_ms", "wait_until", "wait_for", "wait_for_response", "proxy", "profile", "max_chars"]);
     assert.deepEqual(t.inputSchema.properties.wait_until.enum, ["fixed", "load", "stable", "networkidle"]);
     assert.match(t.description, /untrusted/);
     assert.match(t.description, /missing after a normal fetch/);
@@ -49,11 +50,11 @@ describe("fetch_page", () => {
 
   test("every option reaches the request body", async () => {
     const r = await mcp.call("fetch_page", {
-      url: "https://shop.example/", format: "text", wait_ms: 20000, wait_until: "networkidle",
+      url: "https://shop.example/", format: "text", main_content: true, wait_ms: 20000, wait_until: "networkidle",
       wait_for: "#results", wait_for_response: { url_contains: "/api/search", status: 200 },
     });
     assert.deepEqual(api.last("/v1/quick/scrape").body, {
-      url: "https://shop.example/", formats: ["text"], wait_ms: 20000, wait_until: "networkidle",
+      url: "https://shop.example/", formats: ["text"], main_content: true, wait_ms: 20000, wait_until: "networkidle",
       wait_for: "#results", wait_for_response: { url_contains: "/api/search", status: 200 },
     });
     assert.match(r.text, /plain words$/);
@@ -69,6 +70,12 @@ describe("fetch_page", () => {
   test("sign-in pages and empty pages say what to do", async () => {
     assert.match((await mcp.call("fetch_page", { url: "https://shop.example/signin" })).text, /^blocked: [\s\S]*needs a sign-in/);
     assert.match((await mcp.call("fetch_page", { url: "https://shop.example/empty" })).text, /^empty: [\s\S]*EMPTY_PAGE/);
+  });
+
+  test("a site that does not allow AI agents: stop, never open a browser", async () => {
+    const { text } = await mcp.call("fetch_page", { url: "https://shop.example/noagents" });
+    assert.match(text, /^blocked: [\s\S]*next: stop here/);
+    assert.doesNotMatch(text, /call open/);
   });
 
   test("proxy none reaches the request body and is in the schema", async () => {

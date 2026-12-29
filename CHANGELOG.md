@@ -2,6 +2,13 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## `@browsa/mcp` 0.29.0, 2026-12-29
+
+- New: `fetch_page` takes `main_content`: Markdown without the site's menus, header, footer and side columns.
+- Changed: when a site says it does not allow AI agents (`challenge.kind: "agents_refused"`, not charged), `fetch_page` tells the agent to stop and tell the user. It used to suggest opening the page in a browser.
+- The `browsa` SDKs stay 0.29.0: they already pass `mainContent` / `main_content` through on scrape, batch and crawl.
+- No breaking change.
+
 ## 0.29.0 (npm `browsa` and PyPI `browsa`), `@browsa/mcp` 0.28.0 and `create-browsa-app` 0.2.0, 2026-12-29
 
 - Scrape price: $0.001 a page, $0.005 when a browser on a residential address read it, data included (`proxy_data: "included"`). Sign-in pages (`challenge.kind: "login_required"`) and pages with no content (`error_code: "EMPTY_PAGE"`) are free. Docstrings, READMEs and templates state the new price.
