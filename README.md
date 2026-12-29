@@ -10,6 +10,7 @@
 [![PyPI](https://img.shields.io/pypi/v/browsa?label=PyPI%20browsa)](https://pypi.org/project/browsa/)
 [![npm browsa](https://img.shields.io/npm/v/browsa?label=npm%20browsa)](https://www.npmjs.com/package/browsa)
 [![npm @browsa/mcp](https://img.shields.io/npm/v/@browsa/mcp?label=npm%20%40browsa%2Fmcp)](https://www.npmjs.com/package/@browsa/mcp)
+[![browsa-io/browsa MCP server](https://glama.ai/mcp/servers/browsa-io/browsa/badges/score.svg)](https://glama.ai/mcp/servers/browsa-io/browsa)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **You need a Browsa API key.** Create one at [app.browsa.io/dashboard/keys](https://app.browsa.io/dashboard/keys) and set it as `BROWSA_API_KEY`. New accounts get $1 of free credits after email verification, no card.
