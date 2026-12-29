@@ -95,6 +95,7 @@ class ProfileError(APIError):
     - ``INVALID_FINGERPRINT_SEED``, ``FINGERPRINT_SEED_UNSUPPORTED``, ``FINGERPRINT_SEED_CONFLICT`` (400):
       ``fingerprint_seed`` outside 1 to 2**53, on a system or engine that cannot take it, or together with
       ``screen_resolution``, ``cores`` or ``device_memory``.
+    - ``ROBOT_NO_PROFILE`` (409): ``robots.sign_in()`` on a robot that runs on a new temporary browser each time.
     - ``NOT_WINDOWS``, ``NOT_CHROME_FAMILY``, ``ALREADY_CURRENT`` (409): ``upgrade_profile_identity()`` on a
       profile that has no newer identity to move to.
 
@@ -107,6 +108,7 @@ PROFILE_ERROR_CODES = (
     "PROFILE_TRASHED", "PROFILE_NOT_TRASHED", "TRASH_EXPIRED", "TOO_MANY_PROFILES", "PROXY_REQUIRED",
     "NOT_WINDOWS", "NOT_CHROME_FAMILY", "ALREADY_CURRENT",
     "INVALID_FINGERPRINT_SEED", "FINGERPRINT_SEED_UNSUPPORTED", "FINGERPRINT_SEED_CONFLICT",
+    "ROBOT_NO_PROFILE",
 )
 
 

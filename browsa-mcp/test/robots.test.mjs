@@ -25,6 +25,7 @@ const ROBOT = {
   settings: { model: null, proxy: { network: "residential", country: "us" }, browser: null },
   health: { pass_rate: 0.5, price_credits: 3, last_failure: "blocked" },
   alerts_unread: 0, last_run: DONE,
+  waiting_for: "sign_in", waiting_since: "2026-12-29T10:00:00Z",
 };
 
 function startMockApi() {
@@ -43,6 +44,15 @@ function startMockApi() {
       };
       if (req.method === "GET" && u.pathname === "/v1/robots") return send(200, { robots: [ROBOT] });
       if (req.method === "POST" && u.pathname === "/v1/robots/rb1/run") return send(202, RUN);
+      if (req.method === "POST" && u.pathname === "/v1/robots/rb1/sign-in") {
+        return send(201, { id: "ag1", live_url: "https://live.test/x", expires_at: "2026-12-29T11:00:00Z" });
+      }
+      if (req.method === "POST" && u.pathname === "/v1/robots/rb1/resume") {
+        return send(200, { ...ROBOT, waiting_for: null, waiting_since: null, run: { ...RUN, status: "skipped" } });
+      }
+      if (req.method === "POST" && u.pathname === "/v1/robots/np/sign-in") {
+        return send(409, { code: "ROBOT_NO_PROFILE", error: "no saved profile", request_id: "r-2" });
+      }
       if (req.method === "POST" && u.pathname === "/v1/robots/off/run") {
         return send(503, { code: "ROBOTS_UNAVAILABLE", error: "robots are paused", request_id: "r-1" });
       }
@@ -99,16 +109,37 @@ describe("MCP robot tools", () => {
   before(async () => { api = await startMockApi(); mcp = startMcp(api.url); await mcp.init(); });
   after(() => { mcp?.kill(); api?.close(); });
 
-  test("tools/list has the three robot tools with plain descriptions", async () => {
+  test("tools/list has the robot tools with plain descriptions", async () => {
     const r = await mcp.rpc("tools/list", {});
     const byName = Object.fromEntries(r.result.tools.map((t) => [t.name, t]));
-    for (const n of ["list_robots", "run_robot", "get_robot_run"]) {
+    for (const n of ["list_robots", "run_robot", "get_robot_run", "robot_sign_in", "resume_robot"]) {
       assert.ok(byName[n], n);
       assert.ok(!/—/.test(byName[n].description), "em dash");
       assert.ok(!/chromium/i.test(byName[n].description));
     }
     assert.deepEqual(byName.run_robot.inputSchema.required, ["robot_id"]);
     assert.match(byName.run_robot.description, /price_credits per successful row/);
+    assert.deepEqual(byName.robot_sign_in.inputSchema.required, ["robot_id"]);
+    assert.match(byName.robot_sign_in.description, /then call resume_robot/);
+    assert.match(byName.get_robot_run.description, /skipped/);
+  });
+
+  test("list_robots shows waiting_for and waiting_since", async () => {
+    const rb = (await mcp.call("list_robots", {})).body.robots[0];
+    assert.equal(rb.waiting_for, "sign_in");
+    assert.equal(rb.waiting_since, "2026-12-29T10:00:00Z");
+  });
+
+  test("robot_sign_in returns the live link; resume_robot returns the robot and its run", async () => {
+    const s = await mcp.call("robot_sign_in", { robot_id: "rb1" });
+    assert.equal(s.isError, false);
+    assert.equal(s.body.live_url, "https://live.test/x");
+    const r = await mcp.call("resume_robot", { robot_id: "rb1" });
+    assert.equal(r.body.robot.waiting_for, null);
+    assert.equal(r.body.run.status, "skipped");
+    const np = await mcp.call("robot_sign_in", { robot_id: "np" });
+    assert.equal(np.isError, true);
+    assert.equal(np.body.code, "ROBOT_NO_PROFILE");
   });
 
   test("list_robots returns a compact view with price, health, schedule and settings", async () => {

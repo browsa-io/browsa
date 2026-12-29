@@ -71,7 +71,7 @@ describe("what the server says about itself", () => {
     const mcp = await startMcp(null, { BROWSA_MCP_TOOLS: "all" }).init();
     try {
       const { result } = await mcp.rpc("tools/list", {});
-      assert.equal(result.tools.length, 76);
+      assert.equal(result.tools.length, 78);
       for (const t of result.tools) {
         const a = t.annotations;
         assert.ok(a, `${t.name} has annotations`);
@@ -88,7 +88,7 @@ describe("what the server says about itself", () => {
         "network_log", "observe", "profile_cookies", "profile_runs", "profile_tags", "proxy_network", "read", "screenshot", "secrets", "verified_fingerprint",
       ]);
       assert.deepEqual(names((a) => a.destructiveHint), [
-        "act", "bulk_profiles", "cancel_job", "close", "close_profile", "computer", "delete_extension", "delete_profile", "delete_webhook", "flow", "run_recipe", "run_robot", "run_task", "stop_browser",
+        "act", "bulk_profiles", "cancel_job", "close", "close_profile", "computer", "delete_extension", "delete_profile", "delete_webhook", "flow", "resume_robot", "run_recipe", "run_robot", "run_task", "stop_browser",
       ]);
       assert.equal(by.detect_captcha.openWorldHint, false);   // runs in this process
       assert.equal(by.close.idempotentHint, true);

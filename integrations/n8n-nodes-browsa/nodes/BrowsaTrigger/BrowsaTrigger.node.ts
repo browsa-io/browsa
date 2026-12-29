@@ -115,6 +115,11 @@ export class BrowsaTrigger implements INodeType {
 						description: 'A robot run failed as a whole',
 					},
 					{
+						name: 'Robot Needs Sign-In',
+						value: 'robot.needs_sign_in',
+						description: 'A robot is waiting for you to sign in again on its saved profile',
+					},
+					{
 						name: 'Robot Run Completed',
 						value: 'robot.run.completed',
 						description: 'A robot run ended, with one result per input row',

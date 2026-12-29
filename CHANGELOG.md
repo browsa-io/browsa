@@ -2,6 +2,12 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.28.0 (npm `browsa` and PyPI `browsa`) and `@browsa/mcp` 0.27.0, 2026-12-29
+
+- New: robot sign-in hand-off. A robot on a saved profile waits when the site signs it out: `Robot.waitingFor` (`"sign_in"`) and `waitingSince` (Python `waiting_for`, `waiting_since`). `robots.signIn(id)` / `robots.sign_in(id)` opens the saved profile and returns the session with a single-use `live_url`; `robots.resume(id)` now also returns `run`, the run of the rows the sign-out stopped (`null` when none). Scheduled runs during the wait have status `skipped` (free; terminal in `ROBOT_RUN_TERMINAL`). New webhook event `robot.needs_sign_in`; new error code `ROBOT_NO_PROFILE` (409, in `PROFILE_ERROR_CODES`). Python `AsyncClient.create_task` names `remember`.
+- `@browsa/mcp` 0.27.0: `list_robots` shows `waiting_for` and `waiting_since`; `get_robot_run` can answer `skipped`; new tools `robot_sign_in` (returns the live link) and `resume_robot` in the `robots` group (now 5 tools, 78 in all).
+- No breaking change.
+
 ## 0.27.0 (npm `browsa` and PyPI `browsa`) and `@browsa/mcp` 0.26.0, 2026-12-29
 
 - New: memory. `remember: true` (Python `remember=True`) on `createTask` / `runTask` and `createSchedule` (`create_task`, `run_task`, `create_schedule`, also on `AsyncClient`): Browsa remembers the steps of a successful run and repeats them the next time the same task runs. It costs the same as the task. The finished job has `memory` (`state`: `recorded`, `replayed`, `partial` or `skipped`, `stepsReplayed`, optional `reason`; Python `job.memory.steps_replayed`), new type `JobMemory`. `limits().features.memory` says whether it is on; otherwise the API answers 400 `MEMORY_UNAVAILABLE`, and 400 `MEMORY_CONFLICT` for `recordRecipe`, secrets, a saved profile or the Firefox family.

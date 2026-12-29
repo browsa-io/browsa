@@ -1408,14 +1408,15 @@ class RobotRunRow:
         )
 
 
-ROBOT_RUN_TERMINAL = ("completed", "partial", "failed")
+ROBOT_RUN_TERMINAL = ("completed", "partial", "failed", "skipped")
 
 
 @dataclass
 class RobotRun:
     """One run of a robot (GET /v1/robot-runs/:id).
 
-    status: "queued", "running", "completed", "partial" or "failed".
+    status: "queued", "running", "completed", "partial", "failed" or "skipped"
+    (a scheduled run while the robot waits for a sign-in; free).
     trigger: "manual", "schedule" or "api". credits is what the run charged:
     the recipe's price per successful row. rows is set by robot_runs.get.
     """
@@ -1480,6 +1481,10 @@ class Robot:
     SECRETS_UNAVAILABLE).
     schedule is ``{"interval_seconds", "at", "weekday", "tz", "next_run_at",
     "enabled", "id"}`` or None.
+    waiting_for is ``"sign_in"`` while the site has signed the robot's saved
+    profile out (see ``robots.sign_in()``), else None; waiting_since is when
+    that wait started. ``robots.resume()`` returns the robot with ``run``: the
+    run of the rows the sign-out stopped, or None.
     """
     id: str
     name: str
@@ -1487,6 +1492,8 @@ class Robot:
     description: str = ""
     recipe_id: Optional[str] = None
     paused_reason: Optional[str] = None
+    waiting_for: Optional[str] = None
+    waiting_since: Optional[str] = None
     profile_id: Optional[str] = None
     inputs: list = field(default_factory=list)
     destinations: list = field(default_factory=list)
@@ -1500,6 +1507,7 @@ class Robot:
     last_run: Optional[RobotRun] = None
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
+    run: Optional[RobotRun] = None
     raw: dict = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -1515,6 +1523,8 @@ class Robot:
             description=body.get("description") or "",
             recipe_id=_opt_str(body.get("recipe_id")),
             paused_reason=_opt_str(body.get("paused_reason")),
+            waiting_for=_opt_str(body.get("waiting_for")),
+            waiting_since=_opt_str(body.get("waiting_since")),
             profile_id=_opt_str(body.get("profile_id")),
             inputs=list(body.get("inputs") or []),
             destinations=list(body.get("destinations") or []),
@@ -1529,6 +1539,7 @@ class Robot:
             last_run=RobotRun.from_response(lr) if isinstance(lr, dict) else None,
             created_at=body.get("created_at"),
             updated_at=body.get("updated_at"),
+            run=RobotRun.from_response(body["run"]) if isinstance(body.get("run"), dict) else None,
             raw=body,
         )
 

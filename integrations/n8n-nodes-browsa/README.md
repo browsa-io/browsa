@@ -168,6 +168,7 @@ Starts the workflow on Browsa events. Choose one or more **Events**:
 | Robot Run Completed | A robot run ended, with one result per input row |
 | Robot Alert | A robot monitor fired, for example a price dropped below your value |
 | Robot Failed | A robot run failed as a whole |
+| Robot Needs Sign-In | A robot is waiting for you to sign in again on its saved profile (since 0.3.0) |
 | Recipe Run Completed | A recipe run returned its output |
 | Task Completed | An agent task finished (Browsa sends it as `job.completed` with `job_kind: "task"`) |
 | Task Needs User | An agent task asked a question and waits for `POST /v1/jobs/{id}/respond` |

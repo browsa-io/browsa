@@ -2309,10 +2309,10 @@ export interface RobotHealth {
   raw: Record<string, unknown>;
 }
 
-/** "queued", "running", "completed", "partial" or "failed". */
-export type RobotRunStatus = "queued" | "running" | "completed" | "partial" | "failed";
+/** "queued", "running", "completed", "partial", "failed" or "skipped" (a scheduled run while the robot waits for a sign-in; free). */
+export type RobotRunStatus = "queued" | "running" | "completed" | "partial" | "failed" | "skipped";
 
-export const ROBOT_RUN_TERMINAL: string[] = ["completed", "partial", "failed"];
+export const ROBOT_RUN_TERMINAL: string[] = ["completed", "partial", "failed", "skipped"];
 
 export interface RobotRunRow {
   row: number;
@@ -2376,6 +2376,10 @@ export interface Robot {
   /** "active" or "paused". */
   status: "active" | "paused" | string;
   pausedReason: string | null;
+  /** "sign_in" while the site has signed the robot's saved profile out (see robots.signIn()), else null. */
+  waitingFor: "sign_in" | string | null;
+  /** When the wait for a sign-in started, else null. */
+  waitingSince: string | null;
   profileId: string | null;
   inputs: Record<string, unknown>[];
   destinations: RobotDestination[];
@@ -2392,6 +2396,11 @@ export interface Robot {
   createdAt?: string;
   updatedAt?: string;
   raw: Record<string, unknown>;
+}
+
+/** What robots.resume() returns: the robot, plus the run of the rows a sign-in had stopped (null when none was started). */
+export interface RobotResumed extends Robot {
+  run: RobotRun | null;
 }
 
 export interface CreateRobotOptions {
@@ -2553,6 +2562,8 @@ function snakeToRobot(b: Record<string, any>): Robot {
     recipeId: strOrNull(b.recipe_id),
     status: b.status || "",
     pausedReason: strOrNull(b.paused_reason),
+    waitingFor: strOrNull(b.waiting_for),
+    waitingSince: strOrNull(b.waiting_since),
     profileId: strOrNull(b.profile_id),
     inputs: Array.isArray(b.inputs) ? b.inputs : [],
     destinations: Array.isArray(b.destinations)
@@ -2686,8 +2697,25 @@ export class Robots {
     return snakeToRobot(await this.req<Record<string, any>>("POST", this.path(id, "/pause")));
   }
 
-  async resume(id: string): Promise<Robot> {
-    return snakeToRobot(await this.req<Record<string, any>>("POST", this.path(id, "/resume")));
+  /**
+   * POST /v1/robots/:id/resume. A robot waiting for a sign-in (`waitingFor: "sign_in"`)
+   * also runs again the rows the sign-out stopped, at the normal price: that run is in `run`.
+   * Any other robot is only resumed (`run: null`).
+   */
+  async resume(id: string): Promise<RobotResumed> {
+    const b = await this.req<Record<string, any>>("POST", this.path(id, "/resume"));
+    return { ...snakeToRobot(b), run: b.run && typeof b.run === "object" ? snakeToRobotRun(b.run) : null };
+  }
+
+  /**
+   * POST /v1/robots/:id/sign-in: open the robot's saved profile so a person can sign in again.
+   * Same rules and charge as opening a session on the profile; a browser already open is
+   * answered as it is. `live_url` in the answer is a single-use live link; sign in there,
+   * then call resume(). ProfileError ROBOT_NO_PROFILE (409) when the robot has no saved profile.
+   */
+  async signIn(id: string, opts: { initialUrl?: string } = {}): Promise<Record<string, any>> {
+    const body = opts.initialUrl ? { initial_url: opts.initialUrl } : {};
+    return this.req<Record<string, any>>("POST", this.path(id, "/sign-in"), { body });
   }
 
   /** GET /v1/robots/:id/runs, newest first (no rows; robotRuns.get has them). */

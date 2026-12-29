@@ -132,7 +132,7 @@ describe("core tools: catalog", () => {
     let mcp = await startMcp(undefined, { BROWSA_MCP_TOOLS: "robots,tasks" }).init();
     let names = (await mcp.tools()).map((t) => t.name);
     assert.deepEqual(names.slice(0, 10), CORE);
-    assert.deepEqual(names.slice(10).sort(), ["cancel_job", "get_job", "get_robot_run", "list_job_files", "list_robots", "respond_to_job", "run_robot", "run_task"]);
+    assert.deepEqual(names.slice(10).sort(), ["cancel_job", "get_job", "get_robot_run", "list_job_files", "list_robots", "respond_to_job", "resume_robot", "robot_sign_in", "run_robot", "run_task"]);
     const off = await mcp.call("credits");
     assert.equal(off.isError, true);
     assert.match(off.text, /optional group "admin"/);

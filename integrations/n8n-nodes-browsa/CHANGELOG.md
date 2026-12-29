@@ -2,6 +2,11 @@
 
 Published on npm: **0.2.0** (`npm view n8n-nodes-browsa version`).
 
+## 0.3.0 (2026-12-29)
+
+- **Browsa Trigger**: new event Robot Needs Sign-In (`robot.needs_sign_in`), sent when a robot starts waiting for you to sign in again on its saved profile.
+- **Robot** > Run and Get Run: a run with status `skipped` (a scheduled run while the robot waited for a sign-in; nothing ran, nothing was charged) counts as finished.
+
 ## 0.2.0 (2026-12-27)
 
 - **Robot** resource: Run (a robot from a list or by ID, on its saved inputs or on rows given as JSON; waits for the run or returns at once; one item for the run or one item per row) and Get Run.

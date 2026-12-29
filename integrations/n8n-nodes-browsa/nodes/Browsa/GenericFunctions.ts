@@ -314,8 +314,8 @@ export function crawlPagesToItems(job: IDataObject): IDataObject[] {
 
 // ── Robots and recipes ───────────────────────────────────────────────────
 
-/** Robot run statuses after which a run no longer changes (docs/robots: completed, partial, failed). */
-export const ROBOT_RUN_TERMINAL = ['completed', 'partial', 'failed', 'cancelled'];
+/** Robot run statuses after which a run no longer changes (docs/robots: completed, partial, failed, skipped). */
+export const ROBOT_RUN_TERMINAL = ['completed', 'partial', 'failed', 'skipped', 'cancelled'];
 
 /** Recipe run statuses after which a run no longer changes. */
 export const RECIPE_RUN_TERMINAL = ['ok', 'failed', 'cancelled'];
@@ -522,6 +522,7 @@ export const TRIGGER_EVENTS = [
 	'robot.run.completed',
 	'robot.alert',
 	'robot.failed',
+	'robot.needs_sign_in',
 	'recipe.run.completed',
 	'task.completed',
 	'task.needs_user',
@@ -537,6 +538,7 @@ export const SUBSCRIBE_AS: Record<TriggerEvent, string[]> = {
 	'robot.run.completed': ['robot.run.completed'],
 	'robot.alert': ['robot.alert'],
 	'robot.failed': ['robot.failed'],
+	'robot.needs_sign_in': ['robot.needs_sign_in'],
 	'recipe.run.completed': ['recipe.run.completed'],
 	'task.completed': ['job.completed'],
 	'task.needs_user': ['task.needs_user'],

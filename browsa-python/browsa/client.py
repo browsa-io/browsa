@@ -467,7 +467,21 @@ class Robots:
         return Robot.from_response(self._t.request("POST", self._path(robot_id, "/pause")))
 
     def resume(self, robot_id: str) -> Robot:
+        """POST /v1/robots/:id/resume. A robot waiting for a sign-in
+        (``waiting_for == "sign_in"``) also runs again the rows the sign-out
+        stopped, at the normal price: that run is ``robot.run``. Any other
+        robot is only resumed (``run`` is None)."""
         return Robot.from_response(self._t.request("POST", self._path(robot_id, "/resume")))
+
+    def sign_in(self, robot_id: str, *, initial_url: Optional[str] = None) -> dict:
+        """POST /v1/robots/:id/sign-in: open the robot's saved profile so a
+        person can sign in again. Same rules and charge as opening a session
+        on the profile; a browser already open is answered as it is.
+        ``live_url`` in the answer is a single-use live link: sign in there,
+        then call resume(). ProfileError ROBOT_NO_PROFILE (409) when the robot
+        has no saved profile."""
+        body = {"initial_url": initial_url} if initial_url else {}
+        return self._t.request("POST", self._path(robot_id, "/sign-in"), body=body)
 
     def runs(self, robot_id: str, *, limit: Optional[int] = None) -> List[RobotRun]:
         """GET /v1/robots/:id/runs, newest first (rows come with robot_runs.get)."""
@@ -3191,8 +3205,8 @@ class AsyncClient:
     async def __aexit__(self, *exc: Any) -> None:
         return None
 
-    async def create_task(self, **kw: Any) -> Job:
-        return await asyncio.to_thread(self._sync.create_task, **kw)
+    async def create_task(self, *, remember: Optional[bool] = None, **kw: Any) -> Job:
+        return await asyncio.to_thread(self._sync.create_task, remember=remember, **kw)
 
     async def get_job(self, job_id: str, *, wait: int = 0) -> Job:
         return await asyncio.to_thread(self._sync.get_job, job_id, wait=wait)

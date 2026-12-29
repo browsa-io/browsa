@@ -479,13 +479,37 @@ export const legacyTools = [
   {
     name: "get_robot_run",
     description:
-      "Read one robot run: status (queued, running, completed, partial, failed), credits charged, and a row " +
+      "Read one robot run: status (queued, running, completed, partial, failed, skipped), credits charged, and a row " +
       "per input with its output, typed error (blocked, needs_login, site_changed, invalid_output, timeout) " +
-      "and the fields a monitor flagged as changed.",
+      "and the fields a monitor flagged as changed. skipped: a scheduled run while the robot waited for a sign-in; " +
+      "nothing ran and nothing was charged.",
     inputSchema: {
       type: "object",
       required: ["run_id"],
       properties: { run_id: { type: "string", description: "From run_robot or list_robots (last_run.id)." } },
+    },
+  },
+  {
+    name: "robot_sign_in",
+    description:
+      "When a robot is waiting for sign-in, open its saved profile with a live link so a person can sign in again; then call resume_robot. " +
+      "A robot waits when list_robots shows waiting_for: sign_in. Opens a browser on the robot's saved profile (charged like any browser; " +
+      "one already open is returned as it is) and returns live_url, a single-use link to give the user. A robot with no saved profile answers ROBOT_NO_PROFILE.",
+    inputSchema: {
+      type: "object",
+      required: ["robot_id"],
+      properties: { robot_id: { type: "string", description: "From list_robots." } },
+    },
+  },
+  {
+    name: "resume_robot",
+    description:
+      "Resume a paused robot. A robot that was waiting for sign-in (after the person signed in through robot_sign_in) also runs again " +
+      "the rows the sign-out stopped, at the normal price; the answer carries that run (poll it with get_robot_run). Any other robot is only resumed.",
+    inputSchema: {
+      type: "object",
+      required: ["robot_id"],
+      properties: { robot_id: { type: "string", description: "From list_robots." } },
     },
   },
   {
@@ -847,7 +871,7 @@ async function listLlmKeys() {
 // ── Robots ──────────────────────────────────────────────────────────────
 // fetch directly, so the tools do not depend on the installed browsa SDK version.
 
-const ROBOT_RUN_DONE = ["completed", "partial", "failed"];
+const ROBOT_RUN_DONE = ["completed", "partial", "failed", "skipped"];
 const ROBOT_POLL_MS = Number(process.env.BROWSA_ROBOT_POLL_MS) || 3000;
 
 function robotSummary(r: any) {
@@ -856,6 +880,7 @@ function robotSummary(r: any) {
   const lr = r?.last_run;
   return {
     id: r?.id, name: r?.name, status: r?.status, paused_reason: r?.paused_reason ?? null,
+    waiting_for: r?.waiting_for ?? null, waiting_since: r?.waiting_since ?? null,
     recipe_id: r?.recipe_id ?? null, profile_id: r?.profile_id ?? null, inputs_count: r?.inputs_count ?? (Array.isArray(r?.inputs) ? r.inputs.length : 0),
     price_credits: h.price_credits ?? null, pass_rate: h.pass_rate ?? null, last_failure: h.last_failure ?? null,
     schedule: s ? { interval_seconds: s.interval_seconds, at: s.at ?? null, tz: s.tz ?? null, next_run_at: s.next_run_at ?? null, enabled: s.enabled } : null,
@@ -1243,6 +1268,19 @@ export async function callLegacy(name: string, args: Record<string, any>) {
       }
       case "run_robot":
         return await runRobot(args);
+      case "robot_sign_in": {
+        if (!args.robot_id) return fail("robot_id is required");
+        const b = await apiPost(`/v1/robots/${encodeURIComponent(String(args.robot_id))}/sign-in`, {}, 60_000);
+        return ok({
+          robot_id: args.robot_id, agent_id: b?.id ?? null, live_url: b?.live_url ?? null, expires_at: b?.expires_at ?? null,
+          next: "Give the user live_url (single use). When they have signed in, call resume_robot.",
+        });
+      }
+      case "resume_robot": {
+        if (!args.robot_id) return fail("robot_id is required");
+        const b = await apiPost(`/v1/robots/${encodeURIComponent(String(args.robot_id))}/resume`, {}, 30_000);
+        return ok({ robot: robotSummary(b), run: b?.run ? robotRunView(b.run) : null });
+      }
       case "get_robot_run":
         if (!args.run_id) return fail("run_id is required");
         return ok(robotRunView(await apiGet(`/v1/robot-runs/${encodeURIComponent(String(args.run_id))}`)));

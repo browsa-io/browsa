@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { Client, APIError, TimeoutError } from "../dist/index.js";
+import { Client, APIError, TimeoutError, ROBOT_RUN_TERMINAL } from "../dist/index.js";
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -101,6 +101,24 @@ test("robots.list, get, pause, resume, delete", async () => {
   assert.equal((await c.robots.pause("rb1")).status, "paused");
   assert.equal((await c.robots.resume("rb1")).status, "active");
   assert.equal(await c.robots.delete("rb1"), undefined);
+});
+
+test("sign-in hand-off: waiting_for, signIn, resume with run, skipped", async () => {
+  const seen = [];
+  const waiting = { ...robotBody, status: "paused", paused_reason: "needs_login", waiting_for: "sign_in", waiting_since: "2026-12-29T10:00:00Z" };
+  const c = client({
+    "GET /v1/robots/rb1": async () => json(waiting),
+    "POST /v1/robots/rb1/sign-in": async () => json({ id: "ag1", live_url: "https://live/x" }, 201),
+    "POST /v1/robots/rb1/resume": async () => json({ ...robotBody, run: { ...runBody, status: "skipped" } }),
+  }, seen);
+  const r = await c.robots.get("rb1");
+  assert.equal(r.waitingFor, "sign_in");
+  assert.equal(r.waitingSince, "2026-12-29T10:00:00Z");
+  assert.equal((await c.robots.signIn("rb1")).live_url, "https://live/x");
+  const res = await c.robots.resume("rb1");
+  assert.equal(res.run.status, "skipped");
+  assert.equal(res.waitingFor, null);
+  assert.equal(ROBOT_RUN_TERMINAL.includes("skipped"), true);
 });
 
 test("robots.update sends only given fields; null clears schedule and settings", async () => {

@@ -1,6 +1,6 @@
 {
 	"name": "n8n-nodes-browsa",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "n8n nodes for Browsa: run robots, recipes and plain-language browser tasks, scrape, extract, screenshot and crawl pages in Phantom cloud browsers, and start workflows on Browsa events",
 	"license": "MIT",
 	"homepage": "https://browsa.io",

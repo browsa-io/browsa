@@ -123,6 +123,25 @@ def test_list_get_pause_resume_delete(http):
     assert c.robots.delete("rb1") is None
 
 
+def test_sign_in_hand_off(http):
+    handlers, calls = http
+    waiting = {**ROBOT, "status": "paused", "paused_reason": "needs_login", "waiting_for": "sign_in",
+               "waiting_since": "2026-12-29T10:00:00Z"}
+    handlers["GET /v1/robots/rb1"] = (200, waiting)
+    handlers["POST /v1/robots/rb1/sign-in"] = (201, {"id": "ag1", "live_url": "https://live/x"})
+    handlers["POST /v1/robots/rb1/resume"] = (200, {**ROBOT, "run": {**RUN, "status": "skipped"}})
+    c = client()
+    r = c.robots.get("rb1")
+    assert (r.waiting_for, r.waiting_since) == ("sign_in", "2026-12-29T10:00:00Z")
+    assert c.robots.sign_in("rb1")["live_url"] == "https://live/x"
+    res = c.robots.resume("rb1")
+    assert res.run.status == "skipped" and res.waiting_for is None
+    assert RobotRun.from_response({**RUN, "status": "skipped"}).done
+    assert c.robots.resume("rb1").run is not None
+    handlers["POST /v1/robots/rb1/resume"] = (200, ROBOT)
+    assert c.robots.resume("rb1").run is None
+
+
 def test_update_sends_only_given_fields_none_clears(http):
     handlers, calls = http
     handlers["PATCH /v1/robots/rb1"] = (200, ROBOT)

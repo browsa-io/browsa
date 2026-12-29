@@ -50,6 +50,8 @@ export const ANNOTATIONS: Record<string, ToolAnnotations> = {
   list_robots: read("List robots"),
   run_robot: destructive("Run a robot"),
   get_robot_run: read("Get a robot run"),
+  robot_sign_in: write("Open a robot's profile to sign in"),
+  resume_robot: destructive("Resume a robot"),
   // recipes
   list_recipes: read("List recipes"),
   run_recipe: destructive("Run a recipe"),

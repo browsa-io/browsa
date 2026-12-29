@@ -61,7 +61,7 @@ function makeHookContext({ params = {}, responses = [], staticData = {}, request
 	};
 }
 
-test('the trigger is named as a trigger, has no inputs and offers the six events', () => {
+test('the trigger is named as a trigger, has no inputs and offers the seven events', () => {
 	const d = trigger.description;
 	assert.equal(d.name, 'browsaTrigger');
 	assert.match(d.displayName, /Trigger/);
@@ -72,10 +72,15 @@ test('the trigger is named as a trigger, has no inputs and offers the six events
 		'recipe.run.completed',
 		'robot.alert',
 		'robot.failed',
+		'robot.needs_sign_in',
 		'robot.run.completed',
 		'task.completed',
 		'task.needs_user',
 	]);
+});
+
+test('Robot Needs Sign-In subscribes under its own name', () => {
+	assert.deepEqual(subscriptionEvents(['robot.needs_sign_in']), ['robot.needs_sign_in']);
 });
 
 test('task events subscribe under the names Browsa sends', () => {

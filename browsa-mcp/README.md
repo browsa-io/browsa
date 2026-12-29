@@ -208,7 +208,7 @@ Everything else from 0.5 is in groups you turn on with `BROWSA_MCP_TOOLS` (comma
 | Group | Tools |
 |---|---|
 | `tasks` | `run_task`, `get_job`, `cancel_job`, `respond_to_job`, `list_job_files` |
-| `robots` | `list_robots`, `run_robot`, `get_robot_run` |
+| `robots` | `list_robots` (shows `waiting_for` and `waiting_since`), `run_robot`, `get_robot_run` (a scheduled run that waited for a sign-in is `skipped`), `robot_sign_in` (a robot waiting for sign-in: opens its saved profile and returns a single-use live link for a person to sign in), `resume_robot` (runs the rows the sign-out stopped, then the robot is active again) |
 | `recipes` | `list_recipes` (id, name, status, params, price, health), `run_recipe` (params and `wait_seconds`: the answer, with output, status, error and credits, comes back in the same call), `get_recipe_run`, `activate_recipe` (turns the draft that `run_task` with `record_recipe: true` recorded into a recipe) |
 | `schedules` | `create_schedule`, `list_schedules`, `update_schedule` (pause, rename or change the interval) |
 | `webhooks` | `list_webhooks`, `create_webhook`, `delete_webhook` |
@@ -288,7 +288,7 @@ The tool definitions a client loads before the first message, per setting. Token
 | the captcha tools for your own browser | `captcha_page,-core` | 3 | 603 |
 | the captcha API tools | `captcha,-core` | 3 | 765 |
 | `tasks` | `tasks,-core` | 5 | 1,900 |
-| `robots` | `robots,-core` | 3 | 549 |
+| `robots` | `robots,-core` | 5 | 882 |
 | `recipes` | `recipes,-core` | 4 | 671 |
 | `schedules` | `schedules,-core` | 3 | 766 |
 | `webhooks` | `webhooks,-core` | 3 | 281 |
@@ -297,7 +297,7 @@ The tool definitions a client loads before the first message, per setting. Token
 | `profiles` | `profiles,-core` | 29 | 7,402 |
 | `fingerprints` | `fingerprints,-core` | 3 | 431 |
 | `admin` | `admin,-core` | 6 | 643 |
-| everything | `all` | 76 | 17,739 |
+| everything | `all` | 78 | 18,072 |
 
 A group adds its row to the default's 1,960. Prompts are fetched only when picked and add nothing. The annotations are about 200 of the default's tokens (0.8.0 listed the same nine tools in 1,244).
 
@@ -306,8 +306,8 @@ A group adds its row to the default's 1,960. Prompts are fetched only when picke
 | Hint | Tools |
 |---|---|
 | Read-only (`readOnlyHint: true`): changes nothing, spends nothing | `observe`, `read`, `screenshot`, `secrets`, `get_job`, `list_job_files`, `list_robots`, `get_robot_run`, `list_schedules`, `list_webhooks`, `list_captcha_types`, `detect_captcha`, `captcha_allowance`, `credits`, `list_browsers`, `list_identities`, `list_profiles`, `profile_runs`, `list_trashed_profiles`, `get_profile`, `profile_tags`, `limits`, `fingerprint_checks`, `generate_fingerprints`, `verified_fingerprint`, `network_log`, `proxy_network`, `list_llm_keys`, `list_models` |
-| Can change something for good (`destructiveHint: true`) | `act`, `computer`, `flow`, `run_task`, `run_robot` (the page decides what a click does), `close`, `stop_browser`, `close_profile`, `delete_profile`, `bulk_profiles`, `cancel_job`, `delete_webhook` |
-| Writes, not destructive | `open`, `handoff`, `respond_to_job`, `create_schedule`, `update_schedule`, `create_webhook`, `start_browser`, `upload`, `create_profile`, `open_profile`, `update_profile`, `clone_profile`, `restore_profile`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`, `solve_captcha_task`, `solve_captcha_on_page`, `report_captcha_result` |
+| Can change something for good (`destructiveHint: true`) | `act`, `computer`, `flow`, `run_task`, `run_robot` (the page decides what a click does), `resume_robot` (it can start a run), `close`, `stop_browser`, `close_profile`, `delete_profile`, `bulk_profiles`, `cancel_job`, `delete_webhook` |
+| Writes, not destructive | `open`, `handoff`, `respond_to_job`, `robot_sign_in`, `create_schedule`, `update_schedule`, `create_webhook`, `start_browser`, `upload`, `create_profile`, `open_profile`, `update_profile`, `clone_profile`, `restore_profile`, `bulk_create_profiles`, `bulk_open_profiles`, `set_profile_status`, `export_profile`, `import_profile`, `rotate_proxy`, `workspace_settings`, `solve_captcha_task`, `solve_captcha_on_page`, `report_captcha_result` |
 
 `detect_captcha` and `captcha_allowance` also say `openWorldHint: false`: they run inside the server process and make no request.
 
