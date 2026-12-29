@@ -5,9 +5,9 @@
 | Tool | What the agent gets | Price |
 |---|---|---|
 | `BrowsaTaskTool` | A browser agent that opens sites, clicks, types and returns the answer (text, or JSON from an `output_schema`) | $0.01 per step ($0.03 on `browsa-smart`) + browser minutes |
-| `BrowsaScrapeTool` | One rendered page as Markdown and links | $0.003 per page |
-| `BrowsaExtractTool` | Fields you describe from one page, as JSON | $0.003 per page |
-| `BrowsaScreenshotTool` | A PNG of a page, saved to a file | $0.003 per page |
+| `BrowsaScrapeTool` | One rendered page as Markdown and links | $0.001 per page |
+| `BrowsaExtractTool` | Fields you describe from one page, as JSON | $0.001 per page |
+| `BrowsaScreenshotTool` | A PNG of a page, saved to a file | $0.001 per page |
 
 ## Install
 
@@ -53,7 +53,7 @@ Your crew's own model is configured as usual in CrewAI. `BrowsaTaskTool` runs a 
 
 ## Example: a research crew
 
-A researcher reads live pages and a writer turns the notes into a brief. The researcher reads known URLs with the scrape tool ($0.003) and uses a browser task only when it must click or search. Full file: [`examples/research_crew.py`](examples/research_crew.py).
+A researcher reads live pages and a writer turns the notes into a brief. The researcher reads known URLs with the scrape tool ($0.001) and uses a browser task only when it must click or search. Full file: [`examples/research_crew.py`](examples/research_crew.py).
 
 ```python
 from crewai import Agent, Crew, Process, Task
@@ -214,7 +214,7 @@ From <https://browsa.io/pricing>:
 | What you run | Price |
 |---|---|
 | Cloud browser | $0.10 an hour, billed per minute |
-| Quick scrape, extract or screenshot | $0.003 per page ($0.012 for a protected page) |
+| Quick scrape, extract or screenshot | $0.001 per page ($0.005 when a browser on a residential address read it, data included) |
 | Agent task, your own LLM key or `browsa` / `browsa-fast` | $0.01 per step + the browser minutes |
 | Agent task on `browsa-smart` | $0.03 per step + the browser minutes |
 

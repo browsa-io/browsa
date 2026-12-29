@@ -50,7 +50,9 @@ export const legacyTools = [
       "macOS-Chrome-fingerprinted Phantom browser with built-in captcha solving " +
       "(the measured types are listed at https://browsa.io/captcha) and behavioral " +
       "humanization. Default timeout: 10 minutes. When the run creates a login (a signup), " +
-      "the result may list it in `saved_secrets` (saved as a workspace secret, never the value).",
+      "the result may list it in `saved_secrets` (saved as a workspace secret, never the value). " +
+      "With `record_recipe`, the finished job carries a draft recipe (`recipe_draft_id`) to activate with activate_recipe. " +
+      "With `remember`, the answer carries a `memory` object.",
     inputSchema: {
       type: "object",
       required: ["task"],
@@ -128,6 +130,14 @@ export const legacyTools = [
         idle_timeout: {
           type: "string",
           description: "With keep_open: stop after this long with nothing connected, e.g. \"10m\"; \"off\" = never.",
+        },
+        remember: {
+          type: "boolean",
+          description: "Remember the steps of a successful run and repeat them next time the same task runs; costs the same as the task. Chrome family only; not with record_recipe, secrets or a saved profile.",
+        },
+        record_recipe: {
+          type: "boolean",
+          description: "Record the run as a draft recipe. The answer gives `recipe_draft_id`; activate_recipe turns it into a recipe that run_recipe can run. Not with remember.",
         },
         captcha_handoff: {
           type: "boolean",
@@ -383,6 +393,7 @@ export const legacyTools = [
         max_steps: { type: "integer", description: "Max agent steps per run." },
         initial_url: { type: "string", description: "Optional pre-navigation URL." },
         profile_id: { type: "string", description: "Saved profile id: every run uses it. One job per profile at a time; a busy run is skipped." },
+        remember: { type: "boolean", description: "Remember the steps of a successful run and repeat them next time the same task runs; costs the same as the task." },
       },
     },
   },
@@ -475,6 +486,62 @@ export const legacyTools = [
       type: "object",
       required: ["run_id"],
       properties: { run_id: { type: "string", description: "From run_robot or list_robots (last_run.id)." } },
+    },
+  },
+  {
+    name: "list_recipes",
+    description:
+      "List this workspace's recipes: a recorded browser run that repeats on Phantom with no model. Each has an id, name, " +
+      "status (draft or active), the params it takes (params_schema), price_credits (what one successful run costs, the same as " +
+      "the agent task it was recorded from; failed runs are free) and health (state: stable, drifting, breaking or unknown, with a reason). " +
+      "Make one by running run_task with record_recipe, then activate_recipe.",
+    inputSchema: {
+      type: "object",
+      properties: { limit: { type: "number", description: "At most this many recipes (default 50)." } },
+    },
+  },
+  {
+    name: "run_recipe",
+    description:
+      "Run an active recipe on Phantom with your params. Same path as the recorded task, no model. Costs the recipe's price_credits " +
+      "when it succeeds; failed runs are free. With wait_seconds (up to 60) the answer comes back in this call: output, status, " +
+      "error code and detail, credits. When the run is still going after the wait, the answer gives the run id: read it with get_recipe_run.",
+    inputSchema: {
+      type: "object",
+      required: ["recipe_id"],
+      properties: {
+        recipe_id: { type: "string", description: "From list_recipes." },
+        params: { type: "object", description: "Values for the recipe's params_schema, e.g. {\"query\": \"tv\"}." },
+        wait_seconds: { type: "number", description: "Wait up to this long for the run to finish (0 to 60, default 30)." },
+      },
+    },
+  },
+  {
+    name: "get_recipe_run",
+    description:
+      "Read one recipe run: status (queued, running, ok, failed, cancelled), output, error code and detail, duration and credits charged. " +
+      "Use it for a run run_recipe left running.",
+    inputSchema: {
+      type: "object",
+      required: ["run_id"],
+      properties: {
+        run_id: { type: "string", description: "From run_recipe." },
+        wait_seconds: { type: "number", description: "Hold the answer until the run ends, up to this long (0 to 60, default 0)." },
+      },
+    },
+  },
+  {
+    name: "activate_recipe",
+    description:
+      "Turn the draft recipe a run_task with record_recipe recorded into a recipe you can run with run_recipe. Free. " +
+      "Use the job's id (run_task / get_job answer: job_id).",
+    inputSchema: {
+      type: "object",
+      required: ["from_job_id"],
+      properties: {
+        from_job_id: { type: "string", description: "The id of a finished run_task job made with record_recipe." },
+        name: { type: "string", description: "Lowercase letters, digits and dashes. Optional." },
+      },
     },
   },
   {
@@ -737,6 +804,12 @@ function llmResultFields(job: { raw?: Record<string, any> }) {
 
 // Logins the run saved as workspace secrets (names, sites, masked username;
 // never a value) and why one was not saved. Left out when absent.
+function memoryFields(job: { raw?: Record<string, any> }) {
+  const m = job.raw?.result?.memory;
+  if (!m || typeof m !== "object") return {};
+  return { memory: { state: m.state, steps_replayed: m.steps_replayed ?? 0, ...(m.reason ? { reason: m.reason } : {}) } };
+}
+
 function savedSecretFields(job: { raw?: Record<string, any> }) {
   const r = job.raw?.result;
   if (!r || typeof r !== "object") return {};
@@ -822,6 +895,39 @@ async function runRobot(args: Record<string, any>) {
     run = await apiGet(`/v1/robot-runs/${encodeURIComponent(run.id)}`);
   }
   return ok(robotRunView(run));
+}
+
+// ── Recipes ─────────────────────────────────────────────────────────────
+
+function recipeSummary(r: any) {
+  const h = r?.health;
+  return {
+    id: r?.id, name: r?.name, status: r?.status, current_version: r?.current_version ?? null,
+    params_schema: r?.params ?? r?.recipe?.params ?? null,
+    price_credits: r?.price_credits ?? null,
+    health: h ? { state: h.state, reason: h.reason ?? null } : null,
+  };
+}
+
+function recipeRunView(run: any) {
+  const out: Record<string, unknown> = {
+    id: run?.id, recipe_id: run?.recipe_id ?? null, status: run?.status, output: run?.output ?? null,
+    credits: run?.credits ?? 0, duration_ms: run?.duration_ms ?? null, finished_at: run?.finished_at ?? null,
+  };
+  if (run?.error_code) { out.error_code = run.error_code; out.error_detail = run.error_message ?? null; }
+  if (run?.status === "queued" || run?.status === "running") {
+    out.next = `Still ${run.status}: read it with get_recipe_run run_id ${run.id}.`;
+  }
+  return out;
+}
+
+async function runRecipe(args: Record<string, any>) {
+  const id = String(args.recipe_id || "");
+  if (!id) return fail("recipe_id is required");
+  const wait = Math.min(Math.max(Number(args.wait_seconds ?? 30) || 0, 0), 60);
+  const body: Record<string, unknown> = { params: args.params && typeof args.params === "object" ? args.params : {} };
+  if (wait > 0) body.wait = wait;
+  return ok(recipeRunView(await apiPost(`/v1/recipes/${encodeURIComponent(id)}/run`, body, (wait + 15) * 1000)));
 }
 
 // ── Captcha API ─────────────────────────────────────────────────────────
@@ -938,6 +1044,8 @@ export async function callLegacy(name: string, args: Record<string, any>) {
             save_secrets: typeof args.save_secrets === "boolean" ? args.save_secrets : undefined,
             keep_open: typeof args.keep_open === "string" && args.keep_open ? args.keep_open : undefined,
             idle_timeout: typeof args.idle_timeout === "string" && args.idle_timeout ? args.idle_timeout : undefined,
+            remember: args.remember === true ? true : undefined,
+            record_recipe: args.record_recipe === true ? true : undefined,
             captchaHandoff: args.captcha_handoff === true ? true : undefined,
             timeoutMs: (args.timeout_minutes ?? 10) * 60_000,
           }),
@@ -958,6 +1066,8 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           llm_key_source: job.raw?.llm_key_source,
           ...llmResultFields(job),
           ...savedSecretFields(job),
+          ...memoryFields(job),
+          ...(typeof job.raw?.recipe_draft_id === "string" ? { recipe_draft_id: job.raw.recipe_draft_id } : {}),
           final_result: job.finalResult,
           error: job.errorMessage,
           error_code: job.errorCode,
@@ -975,6 +1085,8 @@ export async function callLegacy(name: string, args: Record<string, any>) {
           input_question: job.inputQuestion,
           ...llmResultFields(job),
           ...savedSecretFields(job),
+          ...memoryFields(job),
+          ...(typeof job.raw?.recipe_draft_id === "string" ? { recipe_draft_id: job.raw.recipe_draft_id } : {}),
           final_result: job.finalResult,
           error: job.errorMessage,
           error_code: job.errorCode,
@@ -1091,6 +1203,7 @@ export async function callLegacy(name: string, args: Record<string, any>) {
             initialUrl: args.initial_url,
             // Sent as is (snake_case) and only when given.
             profile_id: typeof args.profile_id === "string" && args.profile_id ? args.profile_id : undefined,
+            remember: args.remember === true ? true : undefined,
           }),
         );
         return ok({
@@ -1133,6 +1246,29 @@ export async function callLegacy(name: string, args: Record<string, any>) {
       case "get_robot_run":
         if (!args.run_id) return fail("run_id is required");
         return ok(robotRunView(await apiGet(`/v1/robot-runs/${encodeURIComponent(String(args.run_id))}`)));
+      case "list_recipes": {
+        const lim = Number(args.limit) > 0 ? `?limit=${Math.floor(Number(args.limit))}` : "";
+        const body = await apiGet(`/v1/recipes${lim}`);
+        // The list carries no params: read each active recipe (first 20) for the inputs it takes.
+        const list: any[] = body?.recipes ?? [];
+        await Promise.all(list.filter((r) => r?.status === "active").slice(0, 20).map(async (r) => {
+          try { r.recipe = (await apiGet(`/v1/recipes/${encodeURIComponent(r.id)}`))?.recipe; } catch { /* schema stays null */ }
+        }));
+        return ok({ recipes: list.map(recipeSummary) });
+      }
+      case "run_recipe":
+        return await runRecipe(args);
+      case "get_recipe_run": {
+        if (!args.run_id) return fail("run_id is required");
+        const wait = Math.min(Math.max(Number(args.wait_seconds) || 0, 0), 60);
+        return ok(recipeRunView(await apiGet(
+          `/v1/recipe-runs/${encodeURIComponent(String(args.run_id))}${wait ? `?wait=${wait}` : ""}`, (wait + 15) * 1000)));
+      }
+      case "activate_recipe": {
+        if (!args.from_job_id) return fail("from_job_id is required");
+        const r = await apiPost("/v1/recipes", { from_job_id: args.from_job_id, ...(args.name ? { name: args.name } : {}) }, 30_000);
+        return ok(recipeSummary(r));
+      }
       case "solve_captcha_task":
         return await solveCaptchaTask(args);
       case "list_captcha_types":

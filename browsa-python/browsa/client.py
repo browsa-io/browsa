@@ -815,6 +815,7 @@ class Client:
         proxy: Optional[Proxy] = None,
         proxy_id: Optional[str] = None,
         record_recipe: Optional[bool] = None,
+        remember: Optional[bool] = None,
         captcha_handoff: Optional[bool] = None,
         secret_ids: Optional[List[str]] = None,
         save_secrets: Optional[bool] = None,
@@ -931,6 +932,13 @@ class Client:
         task has finished, ``job.recipe_draft_id`` is set; create_recipe(
         from_job_id=job.id) turns it into a recipe for run_recipe().
 
+        remember: remember the steps of a successful run and repeat them the
+        next time the same task runs; it costs the same as the task. The
+        finished job has ``job.memory`` (state, steps_replayed, reason).
+        Chrome family only; not with record_recipe, secrets or a saved
+        profile (400 MEMORY_CONFLICT; 400 MEMORY_UNAVAILABLE when
+        limits() ``features["memory"]`` is off).
+
         captcha_handoff: opt in to a captcha hand-off. When the solver gives
         up on a captcha still on the page, the task pauses (status
         ``input_required``) and the ``task.needs_user`` webhook carries a
@@ -970,6 +978,7 @@ class Client:
             "proxy": proxy,
             "proxy_id": proxy_id,
             "record_recipe": record_recipe,
+            "remember": remember,
             "captcha_handoff": captcha_handoff,
             "secret_ids": list(secret_ids) if secret_ids is not None else None,
             "save_secrets": save_secrets,
@@ -1319,6 +1328,7 @@ class Client:
         secret_ids: Optional[List[str]] = None,
         save_secrets: Optional[bool] = None,
         profile_id: Optional[str] = None,
+        remember: Optional[bool] = None,
         **extra: Any,
     ) -> Schedule:
         """POST /v1/schedules — create a recurring task (interval 3600–2592000s).
@@ -1352,7 +1362,8 @@ class Client:
             "initial_url": initial_url, "country": country,
             "os_type": os_type, "proxy": proxy, "proxy_id": proxy_id,
             "secret_ids": list(secret_ids) if secret_ids is not None else None,
-            "save_secrets": save_secrets, "profile_id": profile_id, **extra,
+            "save_secrets": save_secrets, "profile_id": profile_id,
+            "remember": remember, **extra,
         }.items():
             if v is not None:
                 body[k] = v
@@ -1683,8 +1694,9 @@ class Client:
                wait_for_response: Optional[dict] = None,
                profile_id: Optional[str] = None, **opts: Any) -> dict:
         """POST /v1/quick/scrape — fetch a URL and return rendered HTML +
-        readable text + metadata. No LLM involved. ~5s typical. $0.003 a
-        page, $0.012 a protected page; the answer has ``cost_usd`` (a string
+        readable text + metadata. No LLM involved. ~5s typical. $0.001 a
+        page, $0.005 when a browser on a residential address read it, data
+        included; the answer has ``cost_usd`` (a string
         with 3 decimals, exact) beside ``cost_credits`` (whole credits).
 
         Args:

@@ -208,8 +208,8 @@ Browsa bills from a prepaid balance that never expires. From <https://browsa.io/
 | What you run | Price |
 |---|---|
 | Cloud browser | $0.10 an hour, billed per minute |
-| Quick scrape, extract or screenshot | $0.003 per page ($0.012 for a protected page) |
-| Batch of URLs | $0.003 per URL ($0.012 protected) |
+| Quick scrape, extract or screenshot | $0.001 per page ($0.005 when a browser on a residential address read it, data included) |
+| Batch of URLs | $0.001 per URL ($0.005 on a residential browser, data included) |
 | Agent task, your own LLM key or `browsa` / `browsa-fast` | $0.01 per step + the browser minutes |
 | Agent task on `browsa-smart` | $0.03 per step + the browser minutes |
 

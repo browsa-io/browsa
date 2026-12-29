@@ -2,6 +2,12 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.27.0 (npm `browsa` and PyPI `browsa`) and `@browsa/mcp` 0.26.0, 2026-12-29
+
+- New: memory. `remember: true` (Python `remember=True`) on `createTask` / `runTask` and `createSchedule` (`create_task`, `run_task`, `create_schedule`, also on `AsyncClient`): Browsa remembers the steps of a successful run and repeats them the next time the same task runs. It costs the same as the task. The finished job has `memory` (`state`: `recorded`, `replayed`, `partial` or `skipped`, `stepsReplayed`, optional `reason`; Python `job.memory.steps_replayed`), new type `JobMemory`. `limits().features.memory` says whether it is on; otherwise the API answers 400 `MEMORY_UNAVAILABLE`, and 400 `MEMORY_CONFLICT` for `recordRecipe`, secrets, a saved profile or the Firefox family.
+- `@browsa/mcp` 0.26.0: `run_task` and `create_schedule` take `remember`; `run_task` and `get_job` answer with `memory` when present and with `recipe_draft_id`; `run_task` takes `record_recipe`. New group `recipes` (4 tools): `list_recipes`, `run_recipe` (with `wait_seconds` the output, status, error and credits come back in the same call), `get_recipe_run`, `activate_recipe` (the draft a `record_recipe` run recorded becomes a recipe). 76 tools with `all`.
+- No breaking change.
+
 ## 0.26.1 (npm `browsa` and PyPI `browsa`), 2026-12-28
 
 - Fix: a create call that fails before anything is sent (certificate check, name lookup, refused connection) now raises the normal network error with the real cause, at once. It used to be reported as `CreateTimeoutError` (`CREATE_TIMEOUT`) with a warning that the browser may have been created. Python and TypeScript.

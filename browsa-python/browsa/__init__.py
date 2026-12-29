@@ -30,7 +30,7 @@ from .client import Client, AsyncClient
 from .types import (
     BrowserExit, BrowserUsageFields, ExitCheck, NetworkEntry, NetworkLog, ComputerAction, ComputerResult, ComputerScreenshot, to_viewport_point, CaptchaAttempt, CaptchaSolveResult, FingerprintCheck, FingerprintChecks, IdentityUpgrade, OpenSession, SessionStartedBy, ProfileUsedBy, ProfileFields, ProfileDataUsed, ProfileRun, ExitSetting, ProfileTag, ProfileBulkResult,
     Cookie, CookieImportResult, Extension, ExtensionRef,
-    Credits, HostedModel, Job, JobFile, JobStatus, LLMKey, Models, OwnKeyModels, Schedule,
+    Credits, HostedModel, Job, JobFile, JobMemory, JobStatus, LLMKey, Models, OwnKeyModels, Schedule,
     Recipe, RecipeRun, RecipeVersion,
     Robot, RobotAlert, RobotHealth, RobotRun, RobotRunRow,
     SavedSecret, Secret, SecretsNotSaved,
@@ -107,6 +107,7 @@ __all__ = [
     "SavedSecret",
     "Secret",
     "SecretsNotSaved",
+    "JobMemory",
     "Session",
     "SessionBrowser",
     "SessionTurn",

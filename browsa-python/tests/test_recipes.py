@@ -174,3 +174,20 @@ def test_run_task_returns_at_input_required_only_with_captcha_handoff(http):
     assert job.live_url == "https://live.example/x"
     with pytest.raises(Exception, match="exceeded"):
         c.run_task(task="x", llm="browsa", timeout=0.01)
+
+
+def test_remember_sent_and_job_memory(http):
+    handlers, calls = http
+    handlers["POST /v1/tasks"] = (202, {"id": "j1", "status": "queued", "kind": "task"})
+    handlers["POST /v1/schedules"] = (201, {"id": "s1", "interval_seconds": 3600})
+    handlers["GET /v1/jobs/j1"] = (200, {"id": "j1", "status": "completed", "kind": "task",
+                                         "result": {"memory": {"state": "replayed", "steps_replayed": 4}}})
+    handlers["GET /v1/jobs/j2"] = (200, {"id": "j2", "status": "completed", "kind": "task", "result": {}})
+    c = client()
+    c.create_task(task="x", llm="browsa", remember=True)
+    assert calls[0]["body"]["remember"] is True
+    c.create_schedule(task="x", llm="browsa", interval_seconds=3600, remember=True)
+    assert calls[1]["body"]["remember"] is True
+    m = c.get_job("j1").memory
+    assert (m.state, m.steps_replayed, m.reason) == ("replayed", 4, None)
+    assert c.get_job("j2").memory is None

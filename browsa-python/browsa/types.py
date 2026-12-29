@@ -117,6 +117,26 @@ class SecretsNotSaved:
 
 
 @dataclass
+class JobMemory:
+    """What memory did for a run (``job.memory``, from ``result.memory``).
+
+    state is "recorded" (remembered for next time), "replayed", "partial"
+    (the page had changed and the agent did the rest) or "skipped"."""
+    state: str
+    steps_replayed: int = 0
+    reason: Optional[str] = None
+    raw: dict = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def from_response(cls, body: Any) -> Optional["JobMemory"]:
+        if not isinstance(body, dict):
+            return None
+        r = body.get("reason")
+        return cls(state=str(body.get("state") or ""), steps_replayed=int(body.get("steps_replayed") or 0),
+                   reason=r if isinstance(r, str) else None, raw=body)
+
+
+@dataclass
 class Job:
     """Single job envelope returned by GET /v1/jobs/:id and POST /v1/tasks."""
     id: str
@@ -202,6 +222,9 @@ class Job:
     # draft recorded from the run, None until it is stored.
     record_recipe: bool = False
     recipe_draft_id: Optional[str] = None
+    # Memory: what remember=True did for this run (result.memory); None when
+    # remember was not used.
+    memory: Optional["JobMemory"] = None
     # Workspace secrets (``secret_ids``) the job was given, value-free:
     # [{"id", "name", "type", "origins", ...}]. Empty when none.
     secrets_used: list = field(default_factory=list)
@@ -272,6 +295,7 @@ class Job:
             proxy_credits=int(body.get("proxy_credits") or 0),
             record_recipe=body.get("record_recipe") is True,
             recipe_draft_id=body.get("recipe_draft_id") or None,
+            memory=JobMemory.from_response(result.get("memory")),
             secrets_used=[s for s in (body.get("secrets_used") or []) if isinstance(s, dict)]
             if isinstance(body.get("secrets_used"), list) else [],
             saved_secrets=[SavedSecret.from_response(s) for s in (result.get("saved_secrets") or [])

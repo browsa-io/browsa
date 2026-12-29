@@ -1,6 +1,6 @@
 """Scrape one page: the rendered page as Markdown, in one call. No model involved.
 
-Cost: 0.03 credits ($0.003) per page, $0.012 for a protected page.
+Cost: 0.01 credits ($0.001) per page, $0.005 when a browser on a residential address read it, data included.
 
 Run:
     pip install browsa

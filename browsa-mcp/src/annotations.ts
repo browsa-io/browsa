@@ -10,7 +10,7 @@
 //   openWorldHint    false for the tools that run inside this process only
 //
 // The hints are stated conservatively: a tool that acts on a page (act, flow,
-// run_task, run_robot) is marked destructive because the page decides what a
+// run_task, run_robot, run_recipe) is marked destructive because the page decides what a
 // click does.
 
 export interface ToolAnnotations {
@@ -50,6 +50,11 @@ export const ANNOTATIONS: Record<string, ToolAnnotations> = {
   list_robots: read("List robots"),
   run_robot: destructive("Run a robot"),
   get_robot_run: read("Get a robot run"),
+  // recipes
+  list_recipes: read("List recipes"),
+  run_recipe: destructive("Run a recipe"),
+  get_recipe_run: read("Get a recipe run"),
+  activate_recipe: write("Activate a recorded recipe"),
   // schedules
   create_schedule: write("Create a schedule"),
   list_schedules: read("List schedules"),

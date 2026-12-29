@@ -40,6 +40,7 @@ const ROWS = [
   ["captcha only", "captcha,-core"],
   ["tasks only", "tasks,-core"],
   ["robots only", "robots,-core"],
+  ["recipes only", "recipes,-core"],
   ["schedules only", "schedules,-core"],
   ["webhooks only", "webhooks,-core"],
   ["cdp only", "cdp,-core"],

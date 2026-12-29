@@ -137,6 +137,8 @@ export interface Job {
   recordRecipe?: boolean;
   /** The recipe draft recorded from this run (recordRecipe), null until it is stored. */
   recipeDraftId?: string | null;
+  /** What memory did for this run (task created with remember). Unset when remember was not used. */
+  memory?: JobMemory;
   /**
    * Workspace secrets (secretIds) the job was given, value-free: id, name,
    * type, origins, description, placeholders. Unset when none.
@@ -155,6 +157,14 @@ export interface Job {
   captchaMessage?: string;
   /** Untyped escape hatch for fields not yet promoted to typed surface. */
   raw: Record<string, unknown>;
+}
+
+/** The job's `result.memory`: "recorded" (remembered for next time), "replayed", "partial" (the page had changed and the agent did the rest) or "skipped". */
+export interface JobMemory {
+  state: "recorded" | "replayed" | "partial" | "skipped" | string;
+  stepsReplayed: number;
+  /** A short reason, present when the API gives one. */
+  reason?: string;
 }
 
 /** Your own HTTP, HTTPS or SOCKS5 proxy. Give host and port, or server as "host:port" / "scheme://[user:pass@]host:port". */
@@ -376,7 +386,7 @@ export interface BrowserUsageFields {
 export interface ControlBy { kind: "user" | "link" | "key"; you: boolean }
 
 /** `features` of GET /v1/limits: which optional features are on for the workspace. A name that is missing means false. */
-export type LimitsFeatures = Partial<Record<"profile_bulk_create" | "profile_export" | "profile_trash" | "profile_status" | "profile_storage_mode" | "profile_bulk_update" | "profile_bulk_open" | "profile_data_used" | "network_log" | "require_proxy" | "proxy_rotate" | "cookie_formats" | "exit_check" | "human_hold", boolean>>;
+export type LimitsFeatures = Partial<Record<"profile_bulk_create" | "profile_export" | "profile_trash" | "profile_status" | "profile_storage_mode" | "profile_bulk_update" | "profile_bulk_open" | "profile_data_used" | "network_log" | "require_proxy" | "proxy_rotate" | "cookie_formats" | "exit_check" | "human_hold" | "memory", boolean>>;
 
 /** The browser engine: "chrome" (the default, the Chrome family, driven over CDP) or "firefox" (the Firefox family: no CDP, driven through `playwright_ws`). limits() lists `engines` and `engine_features`. */
 export type Engine = "chrome" | "firefox";
@@ -765,6 +775,14 @@ export interface CreateTaskOptions {
    */
   recordRecipe?: boolean;
   /**
+   * Remember the steps of a successful run and repeat them the next time the
+   * same task runs. It costs the same as the task; the finished job has
+   * `memory`. Chrome family only; not with recordRecipe, secrets or a saved
+   * profile (400 MEMORY_CONFLICT; 400 MEMORY_UNAVAILABLE when
+   * limits().features.memory is off).
+   */
+  remember?: boolean;
+  /**
    * Opt in to a captcha hand-off. When the solver gives up on a captcha still
    * on the page, the task pauses (status "input_required") and the
    * `task.needs_user` webhook carries a `live_url`. Solve it there and the
@@ -971,6 +989,7 @@ function buildTaskBody(opts: CreateTaskOptions): Record<string, unknown> {
     proxy: "proxy",
     proxyId: "proxy_id",
     recordRecipe: "record_recipe",
+    remember: "remember",
     captchaHandoff: "captcha_handoff",
     secretIds: "secret_ids",
     saveSecrets: "save_secrets",
@@ -1075,6 +1094,10 @@ function snakeToJob(body: Record<string, any>): Job {
     recordRecipe: body.record_recipe === true ? true : undefined,
     recipeDraftId: typeof body.recipe_draft_id === "string" ? body.recipe_draft_id
       : body.record_recipe === true ? null : undefined,
+    memory: result?.memory && typeof result.memory === "object"
+      ? { state: String(result.memory.state ?? ""), stepsReplayed: Number(result.memory.steps_replayed || 0),
+          reason: typeof result.memory.reason === "string" ? result.memory.reason : undefined }
+      : undefined,
     secretsUsed: Array.isArray(body.secrets_used)
       ? body.secrets_used.filter((s: unknown) => s && typeof s === "object") : undefined,
     savedSecrets: savedSecretsFromResult(result),

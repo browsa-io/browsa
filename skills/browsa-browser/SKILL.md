@@ -10,7 +10,7 @@ metadata:
 
 # Browsa browser
 
-A browser is billed per started 12 minutes while it runs. Always stop it.
+A browser is billed per minute while it runs, at $0.10 an hour. Always stop it.
 
 ## Step 0: check the setup (always first)
 

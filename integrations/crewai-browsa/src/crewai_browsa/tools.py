@@ -8,8 +8,8 @@ Prices (https://browsa.io/pricing):
 - BrowsaTaskTool: $0.01 per step ($0.03 on browsa-smart) plus browser minutes
   ($0.10 an hour). A task that fails gets its browser charge back and is not
   charged for steps.
-- BrowsaScrapeTool, BrowsaExtractTool, BrowsaScreenshotTool: $0.003 per page,
-  $0.012 for a protected page.
+- BrowsaScrapeTool, BrowsaExtractTool, BrowsaScreenshotTool: $0.001 per page,
+  $0.005 when a browser on a residential address read it, data included.
 """
 
 from __future__ import annotations
@@ -280,7 +280,7 @@ class BrowsaScrapeToolSchema(BaseModel):
 class BrowsaScrapeTool(BrowsaBaseTool):
     """Open one URL in a Phantom cloud browser and return the rendered page.
 
-    No model involved; $0.003 per page. Returns the page as Markdown by
+    No model involved; $0.001 per page. Returns the page as Markdown by
     default (JavaScript runs first, so single-page apps work).
 
     Args:
@@ -369,7 +369,7 @@ class BrowsaExtractToolSchema(BaseModel):
 class BrowsaExtractTool(BrowsaBaseTool):
     """Extract structured data from one page rendered in a Phantom cloud browser.
 
-    $0.003 per page. With ``llm_api_key`` (an Anthropic or
+    $0.001 per page. With ``llm_api_key`` (an Anthropic or
     Anthropic-compatible key) or a saved ``llm_key_id``, Browsa runs the
     extraction and the tool returns the extracted JSON; your provider bills
     the tokens. Without a key, Browsa returns the page's clean text and the
@@ -470,7 +470,7 @@ class BrowsaScreenshotToolSchema(BaseModel):
 class BrowsaScreenshotTool(BrowsaBaseTool):
     """Capture a PNG of a page in a Phantom cloud browser and save it to disk.
 
-    $0.003 per page. The PNG is written to ``output_dir`` and the tool
+    $0.001 per page. The PNG is written to ``output_dir`` and the tool
     returns its path (a base64 image would fill the agent's context).
 
     Args:

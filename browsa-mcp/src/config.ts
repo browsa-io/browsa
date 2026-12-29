@@ -1,7 +1,7 @@
 // Settings from the environment and the command line. Nothing here writes
 // a file: the server keeps its state in memory only.
 
-export const VERSION = "0.25.0";
+export const VERSION = "0.26.0";
 
 /** What to say when the API answers 409 PROFILE_IN_USE: one automated job per saved profile at a time. */
 export const PROFILE_IN_USE_TEXT =
@@ -38,7 +38,7 @@ Usage:
 
 Options:
   --tools=<groups>   Optional tool groups, comma separated (same as BROWSA_MCP_TOOLS):
-                     tasks, robots, schedules, webhooks, cdp, captcha, captcha_page, fingerprints, admin, or all.
+                     tasks, robots, recipes, schedules, webhooks, cdp, captcha, captcha_page, fingerprints, admin, or all.
                      -name takes a group or a tool off; -core takes the ten core tools off.
   -h, --help         Print this and exit
   -v, --version      Print the version and exit
@@ -90,6 +90,7 @@ export const REDACT = !/^(0|off|false|no)$/i.test(process.env.BROWSA_MCP_REDACT 
 export const GROUPS: Record<string, string[]> = {
   tasks: ["run_task", "get_job", "cancel_job", "respond_to_job", "list_job_files"],
   robots: ["list_robots", "run_robot", "get_robot_run"],
+  recipes: ["list_recipes", "run_recipe", "get_recipe_run", "activate_recipe"],
   schedules: ["create_schedule", "list_schedules", "update_schedule"],
   webhooks: ["list_webhooks", "create_webhook", "delete_webhook"],
   cdp: ["start_browser", "stop_browser"],

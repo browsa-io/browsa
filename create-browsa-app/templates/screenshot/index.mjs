@@ -1,4 +1,4 @@
-// Save a PNG screenshot of a page. Costs $0.003 per page ($0.012 for a protected page).
+// Save a PNG screenshot of a page. Costs $0.001 per page ($0.005 when a browser on a residential address read it, data included).
 import { writeFileSync } from "node:fs";
 import { Client } from "browsa";
 

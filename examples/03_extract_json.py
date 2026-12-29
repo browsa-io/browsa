@@ -1,6 +1,6 @@
 """Extract structured JSON from a page with a JSON Schema, in one call.
 
-Cost: 0.03 credits ($0.003) per page, $0.012 for a protected page. The extraction model runs on your own Anthropic key, billed by Anthropic.
+Cost: 0.01 credits ($0.001) per page, $0.005 when a browser on a residential address read it, data included. The extraction model runs on your own Anthropic key, billed by Anthropic.
 
 Run:
     pip install browsa

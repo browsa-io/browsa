@@ -942,7 +942,7 @@ export class Browsa implements INodeType {
 				typeOptions: { minValue: 1, maxValue: 200 },
 				default: 25,
 				displayOptions: { show: { resource: ['page'], operation: ['crawl'] } },
-				description: 'Most pages to scrape. Each page costs $0.003 ($0.012 protected).',
+				description: 'Most pages to scrape. Each page costs $0.001 ($0.005 on a residential browser, data included).',
 			},
 			{
 				displayName: 'Crawl Formats',

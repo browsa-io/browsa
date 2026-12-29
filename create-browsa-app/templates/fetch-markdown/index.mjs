@@ -1,4 +1,4 @@
-// Turn a URL into Markdown. One call, no model. Costs $0.003 per page ($0.012 for a protected page).
+// Turn a URL into Markdown. One call, no model. Costs $0.001 per page ($0.005 when a browser on a residential address read it, data included).
 import { Client } from "browsa";
 
 const url = process.argv[2] ?? "https://example.com/";

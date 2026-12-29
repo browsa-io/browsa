@@ -1,6 +1,6 @@
 """Take a PNG screenshot of a page and save it to a file.
 
-Cost: 0.03 credits ($0.003) per page, $0.012 for a protected page.
+Cost: 0.01 credits ($0.001) per page, $0.005 when a browser on a residential address read it, data included.
 
 Run:
     pip install browsa

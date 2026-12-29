@@ -35,10 +35,10 @@ function rpc(child, request) {
 }
 
 const TOOL_NAMES = [
-  "act", "add_extension", "bulk_create_profiles", "bulk_open_profiles", "bulk_profiles", "bulk_update_profiles", "cancel_job", "captcha_allowance", "clone_profile", "close", "close_profile", "computer", "create_profile", "create_schedule", "create_webhook", "credits", "delete_extension", "delete_profile", "delete_webhook",
-  "detect_captcha", "export_profile", "fetch_page", "fingerprint_checks", "flow", "generate_fingerprints", "get_job", "get_profile", "get_robot_run", "handoff", "import_profile", "import_profile_cookies", "limits", "list_browsers", "list_captcha_types", "list_extensions", "list_identities", "list_job_files",
-  "list_llm_keys", "list_models", "list_profiles", "list_robots", "list_schedules", "list_trashed_profiles", "list_webhooks", "network_log", "observe", "open", "open_profile", "profile_cookies", "profile_live", "profile_runs", "profile_tags",
-  "proxy_network", "read", "report_captcha_result", "respond_to_job", "restore_profile", "rotate_proxy", "run_robot", "run_task", "screenshot", "secrets", "set_profile_status",
+  "act", "activate_recipe", "add_extension", "bulk_create_profiles", "bulk_open_profiles", "bulk_profiles", "bulk_update_profiles", "cancel_job", "captcha_allowance", "clone_profile", "close", "close_profile", "computer", "create_profile", "create_schedule", "create_webhook", "credits", "delete_extension", "delete_profile", "delete_webhook",
+  "detect_captcha", "export_profile", "fetch_page", "fingerprint_checks", "flow", "generate_fingerprints", "get_job", "get_profile", "get_recipe_run", "get_robot_run", "handoff", "import_profile", "import_profile_cookies", "limits", "list_browsers", "list_captcha_types", "list_extensions", "list_identities", "list_job_files",
+  "list_llm_keys", "list_models", "list_profiles", "list_recipes", "list_robots", "list_schedules", "list_trashed_profiles", "list_webhooks", "network_log", "observe", "open", "open_profile", "profile_cookies", "profile_live", "profile_runs", "profile_tags",
+  "proxy_network", "read", "report_captcha_result", "respond_to_job", "restore_profile", "rotate_proxy", "run_recipe", "run_robot", "run_task", "screenshot", "secrets", "set_profile_status",
   "solve_captcha_on_page", "solve_captcha_task", "start_browser", "stop_browser", "update_profile", "update_schedule", "upload", "verified_fingerprint", "workspace_settings",
 ];
 
