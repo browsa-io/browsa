@@ -2,6 +2,15 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.29.0 (npm `browsa` and PyPI `browsa`), `@browsa/mcp` 0.28.0 and `create-browsa-app` 0.2.0, 2026-12-29
+
+- Scrape price: $0.001 a page, $0.005 when a browser on a residential address read it, data included (`proxy_data: "included"`). Sign-in pages (`challenge.kind: "login_required"`) and pages with no content (`error_code: "EMPTY_PAGE"`) are free. Docstrings, READMEs and templates state the new price.
+- New: `formats: ["data"]` returns the JSON a page embeds (`data`, `data_truncated`). TypeScript types it (`ScrapeData`, `ScrapeFields`).
+- Command line: `browsa fetch --format data`.
+- `@browsa/mcp` 0.28.0: `fetch_page` takes `format: "data"`, and says what to do for a sign-in page or an empty page (an empty page used to be answered as `ok`).
+- `create-browsa-app` 0.2.0: templates depend on `browsa` ^0.29.0 and state the new prices.
+- No breaking change.
+
 ## 0.28.0 (npm `browsa` and PyPI `browsa`) and `@browsa/mcp` 0.27.0, 2026-12-29
 
 - New: robot sign-in hand-off. A robot on a saved profile waits when the site signs it out: `Robot.waitingFor` (`"sign_in"`) and `waitingSince` (Python `waiting_for`, `waiting_since`). `robots.signIn(id)` / `robots.sign_in(id)` opens the saved profile and returns the session with a single-use `live_url`; `robots.resume(id)` now also returns `run`, the run of the rows the sign-out stopped (`null` when none). Scheduled runs during the wait have status `skipped` (free; terminal in `ROBOT_RUN_TERMINAL`). New webhook event `robot.needs_sign_in`; new error code `ROBOT_NO_PROFILE` (409, in `PROFILE_ERROR_CODES`). Python `AsyncClient.create_task` names `remember`.

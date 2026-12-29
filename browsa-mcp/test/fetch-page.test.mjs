@@ -18,6 +18,9 @@ describe("fetch_page", () => {
         if (b.url.includes("long")) return PAGE({ markdown: "x".repeat(300) });
         if (b.url.includes("ready")) return PAGE({ ready: { mode: "stable", waited_ms: 1840, deadline_hit: false } });
         if (b.url.includes("late")) return PAGE({ ready: { mode: "load", waited_ms: 15000, deadline_hit: true } });
+        if (b.url.includes("signin")) return PAGE({ blocked: true, markdown: "", error_code: "BLOCKED", challenge: { kind: "login_required" } });
+        if (b.url.includes("empty")) return PAGE({ markdown: "", error_code: "EMPTY_PAGE" });
+        if (b.formats[0] === "data") return PAGE({ markdown: undefined, data: { json_ld: [{ name: "Book" }] }, data_truncated: true });
         if (b.formats[0] === "text") return PAGE({ markdown: undefined, text: "plain words" });
         return PAGE();
       },
@@ -54,6 +57,18 @@ describe("fetch_page", () => {
       wait_for: "#results", wait_for_response: { url_contains: "/api/search", status: 200 },
     });
     assert.match(r.text, /plain words$/);
+  });
+
+  test("data format returns the embedded JSON and says when it was cut", async () => {
+    const r = await mcp.call("fetch_page", { url: "https://shop.example/", format: "data" });
+    assert.deepEqual(api.last("/v1/quick/scrape").body.formats, ["data"]);
+    assert.match(r.text, /data_truncated/);
+    assert.match(r.text, /\{"json_ld":\[\{"name":"Book"\}\]\}$/);
+  });
+
+  test("sign-in pages and empty pages say what to do", async () => {
+    assert.match((await mcp.call("fetch_page", { url: "https://shop.example/signin" })).text, /^blocked: [\s\S]*needs a sign-in/);
+    assert.match((await mcp.call("fetch_page", { url: "https://shop.example/empty" })).text, /^empty: [\s\S]*EMPTY_PAGE/);
   });
 
   test("proxy none reaches the request body and is in the schema", async () => {

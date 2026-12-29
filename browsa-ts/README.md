@@ -364,6 +364,15 @@ For a raw CDP connection that survives a cut, use `client.withReconnect(id, fn)`
 
 `browsa doctor --browser` also opens one browser, checks the connection to it and closes it by its id. That costs a few credits, so it only runs when you ask.
 
+## Embedded data
+
+```ts
+const page = await c.scrape("https://example.com/product", { formats: ["data"] });
+console.log(page.data?.json_ld);
+```
+
+`formats: ["data"]` returns the JSON a page embeds (JSON-LD, Next.js, Nuxt, app state) as `page.data`, without a model; `data_truncated` says it was cut at 2 MB. A scrape costs $0.001 a page, or $0.005 when a browser on a residential address read it, data included (`proxy_data: "included"`). A sign-in page (`blocked`, `challenge.kind: "login_required"`) and a page with no content (`error_code: "EMPTY_PAGE"`) are free.
+
 ## Computer actions, PDF and HAR
 
 New in 0.17.0.

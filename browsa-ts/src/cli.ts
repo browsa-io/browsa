@@ -66,7 +66,7 @@ Usage:
 
 Fetch a page:
   browsa fetch <url>                      Print the page as Markdown (stdout only, pipes cleanly)
-        [--format markdown|html|text]    Default: markdown
+        [--format markdown|html|text|data] Default: markdown; data: the JSON the page embeds
         [--wait-ms N]                    Wait N ms after load before reading
         [--wait-until fixed|load|stable|networkidle] Wait for the page to be ready (stable or networkidle: network and page quiet)
         [--wait-for SELECTOR]            Wait until a CSS selector matches before reading
@@ -708,12 +708,12 @@ async function main() {
       case "scrape":
       case "fetch": {
         const url = args.positional[1];
-        if (!url) { console.error("error: usage: browsa fetch <url> [--format markdown|html|text] [--wait-ms N] [--wait-until fixed|load|stable] [--wait-for SELECTOR] [--out FILE] [--profile-id <profile id>]"); process.exit(2); }
+        if (!url) { console.error("error: usage: browsa fetch <url> [--format markdown|html|text|data] [--wait-ms N] [--wait-until fixed|load|stable] [--wait-for SELECTOR] [--out FILE] [--profile-id <profile id>]"); process.exit(2); }
         const fetchProfileId = args.flags["profile-id"];
         if (fetchProfileId !== undefined && (fetchProfileId === true || fetchProfileId === "")) { console.error("error: --profile-id needs a saved profile's id"); process.exit(2); }
         const format = args.flags.format === undefined ? "markdown" : args.flags.format;
-        if (format !== "markdown" && format !== "html" && format !== "text") {
-          console.error("error: --format must be markdown, html or text"); process.exit(2);
+        if (format !== "markdown" && format !== "html" && format !== "text" && format !== "data") {
+          console.error("error: --format must be markdown, html, text or data"); process.exit(2);
         }
         let waitMs: number | undefined;
         if (args.flags["wait-ms"] !== undefined) {
@@ -740,7 +740,8 @@ async function main() {
           process.exit(1);
         }
         if (json) return out(r, true);
-        const content = String(r[format] ?? "");
+        if (r.data_truncated) console.error("warning: data was cut at 2 MB, the largest parts are left out");
+        const content = format === "data" ? JSON.stringify(r.data ?? {}, null, 2) : String(r[format] ?? "");
         if (outFile) { writeFileSync(outFile, content); return; }
         process.stdout.write(content.endsWith("\n") ? content : content + "\n");
         return;

@@ -1757,6 +1757,15 @@ class Client:
         With ``formats=["pdf"]`` the answer keeps the API's base64 ``pdf``
         and adds ``pdf_bytes``: the decoded file as ``bytes`` (at most 20 MB;
         over that the API answers 413 and refunds the credit).
+
+        With ``formats=["data"]`` the answer has ``data``, the JSON the page
+        embeds (``json_ld``, ``next_data``, ``nuxt``, ``state``,
+        ``json_scripts``: only what the page has), and ``data_truncated`` is
+        true when the largest parts were left out at 2 MB. A sign-in page is
+        ``blocked`` with ``challenge["kind"] == "login_required"`` and a page
+        with no content has ``error_code == "EMPTY_PAGE"``; neither raises
+        or is charged. ``proxy_data == "included"`` means the data of
+        Browsa's proxy network is in ``cost_usd``.
         """
         body = {"url": url}
         _put_waits(body, wait_until, wait_for, wait_for_response)

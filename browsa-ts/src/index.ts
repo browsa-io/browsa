@@ -392,6 +392,26 @@ export type LimitsFeatures = Partial<Record<"profile_bulk_create" | "profile_exp
 export type Engine = "chrome" | "firefox";
 
 /** The exact dollar amount that comes with a charge or a reservation (price list v3). */
+/** `data` of a scrape with `formats: ["data"]`: only what the page has is present. */
+export interface ScrapeData {
+  json_ld?: unknown[];
+  next_data?: unknown;
+  nuxt?: unknown;
+  state?: Record<string, unknown>;
+  json_scripts?: { id?: string; data: unknown }[];
+}
+
+export interface ScrapeFields {
+  data?: ScrapeData;
+  /** The data was over 2 MB and the largest parts were left out. */
+  data_truncated?: boolean;
+  /** "included": the data of Browsa's proxy network is in `cost_usd`. A saved profile pays per GB ("billed_separately"). */
+  proxy_data?: "included" | "billed_separately" | "waived" | (string & {});
+  challenge?: { kind?: "login_required" | (string & {}); [k: string]: any };
+  /** e.g. "BLOCKED" or "EMPTY_PAGE" (a 200 answer, nothing charged). */
+  error_code?: string;
+}
+
 export interface WithCostUsd {
   /** Credits charged, whole credits. */
   cost_credits?: number;
@@ -3821,8 +3841,12 @@ export class Client {
    * POST /v1/quick/scrape. With `formats: ["pdf"]` the answer keeps the API's
    * base64 `pdf` and adds `pdf_bytes` (the decoded file, a Buffer; write it
    * with fs.writeFile). Over 20 MB the API answers 413 and refunds the credit.
+   *
+   * With `formats: ["data"]` the answer has `data`, the JSON the page embeds.
+   * A sign-in page is `blocked` with `challenge.kind` "login_required", and a
+   * page with no content has `error_code` "EMPTY_PAGE"; neither is charged.
    */
-  async scrape(url: string, opts: QuickWaitOptions & QuickProfileOptions & { proxy?: { network?: "none" | "auto" | "datacenter" | "residential"; country?: string }; async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady; pdf?: string; pdf_bytes?: Uint8Array }> {
+  async scrape(url: string, opts: QuickWaitOptions & QuickProfileOptions & { proxy?: { network?: "none" | "auto" | "datacenter" | "residential"; country?: string }; async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady; pdf?: string; pdf_bytes?: Uint8Array } & ScrapeFields> {
     const { async: isAsync, idempotencyKey, profileId, ...rest } = opts;
     if (profileId != null) (rest as any).agent_id = profileId;
     const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;

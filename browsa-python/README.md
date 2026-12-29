@@ -337,6 +337,15 @@ For a raw CDP connection that survives a cut, use `client.with_reconnect(id, fn)
 
 This package has no command line, so there is no `doctor` here: use `browsa doctor` from the TypeScript package or `--doctor` from the MCP server.
 
+## Embedded data
+
+```python
+page = c.scrape("https://example.com/product", formats=["data"])
+print(page["data"].get("json_ld"))
+```
+
+`formats=["data"]` returns the JSON a page embeds (JSON-LD, Next.js, Nuxt, app state) as `page["data"]`, without a model; `data_truncated` says it was cut at 2 MB. A scrape costs $0.001 a page, or $0.005 when a browser on a residential address read it, data included (`proxy_data: "included"`). A sign-in page (`blocked`, `challenge.kind: "login_required"`) and a page with no content (`error_code: "EMPTY_PAGE"`) are free.
+
 ## Computer actions, PDF and HAR
 
 New in 0.17.0.

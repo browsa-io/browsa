@@ -188,6 +188,15 @@ test("fetch prints only the markdown and sends formats and wait_ms", async () =>
   });
 });
 
+test("fetch --format data prints the embedded JSON and warns when it was cut", async () => {
+  await withRecordingMock((m, p) => (m === "POST" && p === "/v1/quick/scrape" ? { url: "https://e.x/", data: { json_ld: [1] }, data_truncated: true } : null), async (base, calls) => {
+    const { stdout, stderr } = await cliEnv(base, "fetch", "https://e.x/", "--format", "data");
+    assert.deepEqual(calls[0].body.formats, ["data"]);
+    assert.deepEqual(JSON.parse(stdout), { json_ld: [1] });
+    assert.match(stderr, /cut at 2 MB/);
+  });
+});
+
 test("fetch sends --wait-until and --wait-for", async () => {
   await withRecordingMock((m, p) => (m === "POST" && p === "/v1/quick/scrape" ? { url: "https://e.x/", markdown: "# Hi" } : null), async (base, calls) => {
     await cliEnv(base, "fetch", "https://e.x/", "--wait-until", "stable", "--wait-for", "#results");

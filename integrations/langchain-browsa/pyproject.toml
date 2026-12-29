@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "langchain-browsa"
-version = "0.1.1"
+version = "0.2.0"
 description = "LangChain integration for Browsa: Phantom cloud browsers for AI agents (browsa.io)"
 readme = "README.md"
 requires-python = ">=3.10"
