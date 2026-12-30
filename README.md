@@ -13,6 +13,10 @@
 [![browsa-io/browsa MCP server](https://glama.ai/mcp/servers/browsa-io/browsa/badges/score.svg)](https://glama.ai/mcp/servers/browsa-io/browsa)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
+<p align="center">
+  <img src="docs/ecosystem.png" alt="How Browsa fits together: your AI agent or app comes in through the SDKs, the MCP server, the integrations, the REST API or the dashboard; Browsa runs agent tasks, scrapes, robots, your own Playwright or Puppeteer code and the captcha API; all of it runs on Phantom browsers in the cloud, which reach the websites." width="900">
+</p>
+
 **You need a Browsa API key.** Create one at [app.browsa.io/dashboard/keys](https://app.browsa.io/dashboard/keys) and set it as `BROWSA_API_KEY`. New accounts get $1 of free credits after email verification, no card.
 
 ## Packages
