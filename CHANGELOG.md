@@ -2,6 +2,11 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## `@browsa/mcp` 0.30.0, 2026-12-30
+
+- New: `fetch_page` takes `max_age` (seconds, 0 to 172800): a repeat read of the same URL with the same options may be answered from a saved copy, and the answer says how old it is. Without it the page is read fresh.
+- No breaking change.
+
 ## `@browsa/mcp` 0.29.0, 2026-12-29
 
 - New: `fetch_page` takes `main_content`: Markdown without the site's menus, header, footer and side columns.

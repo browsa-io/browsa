@@ -17,6 +17,7 @@ describe("fetch_page", () => {
         if (b.url.includes("unreach")) return [502, { code: "TARGET_UNREACHABLE", error: "could not load the page" }];
         if (b.url.includes("long")) return PAGE({ markdown: "x".repeat(300) });
         if (b.url.includes("ready")) return PAGE({ ready: { mode: "stable", waited_ms: 1840, deadline_hit: false } });
+        if (b.url.includes("cached")) return PAGE({ cache: { hit: true, age_s: 120 } });
         if (b.url.includes("late")) return PAGE({ ready: { mode: "load", waited_ms: 15000, deadline_hit: true } });
         if (b.url.includes("signin")) return PAGE({ blocked: true, markdown: "", error_code: "BLOCKED", challenge: { kind: "login_required" } });
         if (b.url.includes("noagents")) return PAGE({ blocked: true, markdown: "", error_code: "BLOCKED", challenge: { kind: "agents_refused" } });
@@ -33,7 +34,7 @@ describe("fetch_page", () => {
   test("listed with the wait inputs, annotated, no em dash", async () => {
     const t = (await mcp.tools()).find((x) => x.name === "fetch_page");
     assert.deepEqual(t.inputSchema.required, ["url"]);
-    assert.deepEqual(Object.keys(t.inputSchema.properties), ["url", "format", "main_content", "wait_ms", "wait_until", "wait_for", "wait_for_response", "proxy", "profile", "max_chars"]);
+    assert.deepEqual(Object.keys(t.inputSchema.properties), ["url", "format", "main_content", "max_age", "wait_ms", "wait_until", "wait_for", "wait_for_response", "proxy", "profile", "max_chars"]);
     assert.deepEqual(t.inputSchema.properties.wait_until.enum, ["fixed", "load", "stable", "networkidle"]);
     assert.match(t.description, /untrusted/);
     assert.match(t.description, /missing after a normal fetch/);
@@ -50,11 +51,11 @@ describe("fetch_page", () => {
 
   test("every option reaches the request body", async () => {
     const r = await mcp.call("fetch_page", {
-      url: "https://shop.example/", format: "text", main_content: true, wait_ms: 20000, wait_until: "networkidle",
+      url: "https://shop.example/", format: "text", main_content: true, max_age: 3600, wait_ms: 20000, wait_until: "networkidle",
       wait_for: "#results", wait_for_response: { url_contains: "/api/search", status: 200 },
     });
     assert.deepEqual(api.last("/v1/quick/scrape").body, {
-      url: "https://shop.example/", formats: ["text"], main_content: true, wait_ms: 20000, wait_until: "networkidle",
+      url: "https://shop.example/", formats: ["text"], main_content: true, max_age: 3600, wait_ms: 20000, wait_until: "networkidle",
       wait_for: "#results", wait_for_response: { url_contains: "/api/search", status: 200 },
     });
     assert.match(r.text, /plain words$/);
@@ -65,6 +66,12 @@ describe("fetch_page", () => {
     assert.deepEqual(api.last("/v1/quick/scrape").body.formats, ["data"]);
     assert.match(r.text, /data_truncated/);
     assert.match(r.text, /\{"json_ld":\[\{"name":"Book"\}\]\}$/);
+  });
+
+  test("a saved copy says how old it is", async () => {
+    const r = await mcp.call("fetch_page", { url: "https://cached.example/", max_age: 0 });
+    assert.equal(api.last("/v1/quick/scrape").body.max_age, 0);
+    assert.match(r.text, /\ncache: saved copy, 120 s old\n/);
   });
 
   test("sign-in pages and empty pages say what to do", async () => {
