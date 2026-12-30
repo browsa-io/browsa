@@ -1,5 +1,5 @@
 {
- "asOf": "2026-12-22",
+ "asOf": "2026-12-30",
  "service": "https://captcha.browsa.io",
  "types": [
   {
@@ -239,6 +239,23 @@
    "credits": 0.01
   },
   {
+   "type": "GeeTestWordTask",
+   "title": "GeeTest v4 Chinese characters in order",
+   "kind": "recognition",
+   "family": "geetest_v4_word",
+   "status": "live",
+   "required": [
+    "image"
+   ],
+   "oneOf": [],
+   "optional": [
+    "references",
+    "websiteURL"
+   ],
+   "proxy": "none",
+   "credits": 0.01
+  },
+  {
    "type": "SliderGapTask",
    "title": "Slider gap (piece picture)",
    "kind": "recognition",
@@ -256,6 +273,28 @@
     "sliceCssHeight",
     "sliceSprite",
     "candidates",
+    "websiteURL"
+   ],
+   "proxy": "none",
+   "credits": 0.008
+  },
+  {
+   "type": "DingxiangSlideTask",
+   "title": "Dingxiang slide puzzle",
+   "kind": "recognition",
+   "family": "dingxiang",
+   "status": "off",
+   "offReason": "switched off until a measured run passes",
+   "required": [
+    "imageBackground",
+    "imageSlice",
+    "pieceLeft",
+    "bgCssWidth",
+    "sliceCssWidth"
+   ],
+   "oneOf": [],
+   "optional": [
+    "top",
     "websiteURL"
    ],
    "proxy": "none",
@@ -372,7 +411,7 @@
    "title": "ARCaptcha picture grid",
    "kind": "recognition",
    "family": "arcaptcha",
-   "status": "off",
+   "status": "live",
    "required": [
     "question"
    ],
@@ -387,8 +426,103 @@
     "websiteURL"
    ],
    "proxy": "none",
-   "credits": 0.01,
-   "offReason": "switched off until a measured run passes"
+   "credits": 0.01
+  },
+  {
+   "type": "FunCaptchaClassification",
+   "title": "Arkose (FunCaptcha) picture puzzle",
+   "kind": "recognition",
+   "family": "funcaptcha",
+   "status": "live",
+   "required": [
+    "question"
+   ],
+   "oneOf": [
+    [
+     "image",
+     "images"
+    ]
+   ],
+   "optional": [
+    "reference",
+    "websiteURL"
+   ],
+   "proxy": "none",
+   "credits": 0.01
+  },
+  {
+   "type": "YandexTextTask",
+   "title": "Yandex SmartCaptcha text task",
+   "kind": "recognition",
+   "family": "yandex_text",
+   "status": "off",
+   "offReason": "switched off until a measured run passes",
+   "required": [
+    "body"
+   ],
+   "oneOf": [],
+   "optional": [
+    "websiteURL"
+   ],
+   "proxy": "none",
+   "credits": 0.04
+  },
+  {
+   "type": "ProsopoImageTask",
+   "title": "Prosopo picture round",
+   "kind": "recognition",
+   "family": "prosopo",
+   "status": "live",
+   "required": [
+    "question"
+   ],
+   "oneOf": [
+    [
+     "image",
+     "images"
+    ]
+   ],
+   "optional": [
+    "tileBoxes",
+    "websiteURL"
+   ],
+   "proxy": "none",
+   "credits": 0.01
+  },
+  {
+   "type": "ProsopoSlideTask",
+   "title": "Prosopo slider puzzle",
+   "kind": "recognition",
+   "family": "prosopo",
+   "status": "live",
+   "required": [
+    "image",
+    "piece"
+   ],
+   "oneOf": [],
+   "optional": [
+    "pieceWidth",
+    "pieceHeight",
+    "websiteURL"
+   ],
+   "proxy": "none",
+   "credits": 0.008
+  },
+  {
+   "type": "IconCaptchaTask",
+   "title": "IconCaptcha, the icon shown least",
+   "kind": "recognition",
+   "family": "iconcaptcha",
+   "status": "live",
+   "required": [
+    "body"
+   ],
+   "oneOf": [],
+   "optional": [
+    "websiteURL"
+   ],
+   "proxy": "none",
+   "credits": 0.008
   },
   {
    "type": "HCaptchaTask",
@@ -684,6 +818,222 @@
    "credits": 0.012
   },
   {
+   "type": "ProsopoTaskProxyLess",
+   "title": "Prosopo Procaptcha token",
+   "kind": "token",
+   "family": "prosopo",
+   "status": "off",
+   "offReason": "switched off until a measured run passes",
+   "required": [
+    "websiteURL",
+    "websiteKey"
+   ],
+   "oneOf": [],
+   "optional": [
+    "userAgent"
+   ],
+   "proxy": "none",
+   "credits": 0.03
+  },
+  {
+   "type": "ProsopoTask",
+   "title": "Prosopo Procaptcha token (your proxy)",
+   "kind": "token",
+   "family": "prosopo",
+   "status": "off",
+   "offReason": "switched off until a measured run passes",
+   "required": [
+    "websiteURL",
+    "websiteKey",
+    "proxy"
+   ],
+   "oneOf": [],
+   "optional": [
+    "userAgent"
+   ],
+   "proxy": "required",
+   "credits": 0.03
+  },
+  {
+   "type": "CaptchaFoxTaskProxyLess",
+   "title": "CaptchaFox token, one-click mode",
+   "kind": "token",
+   "family": "captchafox",
+   "status": "live",
+   "required": [
+    "websiteURL",
+    "websiteKey"
+   ],
+   "oneOf": [],
+   "optional": [
+    "userAgent"
+   ],
+   "proxy": "none",
+   "credits": 0.008
+  },
+  {
+   "type": "CaptchaFoxTask",
+   "title": "CaptchaFox token, one-click mode (your proxy)",
+   "kind": "token",
+   "family": "captchafox",
+   "status": "live",
+   "required": [
+    "websiteURL",
+    "websiteKey",
+    "proxy"
+   ],
+   "oneOf": [],
+   "optional": [
+    "userAgent"
+   ],
+   "proxy": "required",
+   "credits": 0.008
+  },
+  {
+   "type": "FriendlyCaptchaTaskProxyLess",
+   "title": "Friendly Captcha token",
+   "kind": "token",
+   "family": "friendly",
+   "status": "off",
+   "offReason": "switched off until a measured run passes",
+   "required": [
+    "websiteURL",
+    "websiteKey"
+   ],
+   "oneOf": [],
+   "optional": [
+    "apiEndpoint",
+    "userAgent"
+   ],
+   "proxy": "none",
+   "credits": 0.008
+  },
+  {
+   "type": "FriendlyCaptchaTask",
+   "title": "Friendly Captcha token (your proxy)",
+   "kind": "token",
+   "family": "friendly",
+   "status": "off",
+   "offReason": "switched off until a measured run passes",
+   "required": [
+    "websiteURL",
+    "websiteKey",
+    "proxy"
+   ],
+   "oneOf": [],
+   "optional": [
+    "apiEndpoint",
+    "userAgent"
+   ],
+   "proxy": "required",
+   "credits": 0.008
+  },
+  {
+   "type": "PrivateCaptchaTaskProxyLess",
+   "title": "Private Captcha token",
+   "kind": "token",
+   "family": "private_captcha",
+   "status": "live",
+   "required": [
+    "websiteURL",
+    "websiteKey"
+   ],
+   "oneOf": [],
+   "optional": [
+    "userAgent"
+   ],
+   "proxy": "none",
+   "credits": 0.004
+  },
+  {
+   "type": "PrivateCaptchaTask",
+   "title": "Private Captcha token (your proxy)",
+   "kind": "token",
+   "family": "private_captcha",
+   "status": "live",
+   "required": [
+    "websiteURL",
+    "websiteKey",
+    "proxy"
+   ],
+   "oneOf": [],
+   "optional": [
+    "userAgent"
+   ],
+   "proxy": "required",
+   "credits": 0.004
+  },
+  {
+   "type": "TrustCaptchaTaskProxyLess",
+   "title": "TrustCaptcha token",
+   "kind": "token",
+   "family": "trustcaptcha",
+   "status": "live",
+   "required": [
+    "websiteURL",
+    "websiteKey"
+   ],
+   "oneOf": [],
+   "optional": [
+    "userAgent"
+   ],
+   "proxy": "none",
+   "credits": 0.004
+  },
+  {
+   "type": "TrustCaptchaTask",
+   "title": "TrustCaptcha token (your proxy)",
+   "kind": "token",
+   "family": "trustcaptcha",
+   "status": "live",
+   "required": [
+    "websiteURL",
+    "websiteKey",
+    "proxy"
+   ],
+   "oneOf": [],
+   "optional": [
+    "userAgent"
+   ],
+   "proxy": "required",
+   "credits": 0.004
+  },
+  {
+   "type": "CaptchaEuTaskProxyLess",
+   "title": "captcha.eu token",
+   "kind": "token",
+   "family": "captcha_eu",
+   "status": "live",
+   "required": [
+    "websiteURL",
+    "websiteKey"
+   ],
+   "oneOf": [],
+   "optional": [
+    "userAgent"
+   ],
+   "proxy": "none",
+   "credits": 0.004
+  },
+  {
+   "type": "CaptchaEuTask",
+   "title": "captcha.eu token (your proxy)",
+   "kind": "token",
+   "family": "captcha_eu",
+   "status": "live",
+   "required": [
+    "websiteURL",
+    "websiteKey",
+    "proxy"
+   ],
+   "oneOf": [],
+   "optional": [
+    "userAgent"
+   ],
+   "proxy": "required",
+   "credits": 0.004
+  },
+  {
    "type": "AntiCloudflareTask",
    "title": "Cloudflare full-page check",
    "kind": "token",
@@ -697,6 +1047,38 @@
    "optional": [
     "userAgent"
    ],
+   "proxy": "required",
+   "credits": 0.012
+  },
+  {
+   "type": "AntiPressHoldTask",
+   "title": "HUMAN press-and-hold",
+   "kind": "token",
+   "family": "presshold",
+   "status": "off",
+   "offReason": "switched off until a measured run passes",
+   "required": [
+    "websiteURL",
+    "proxy"
+   ],
+   "oneOf": [],
+   "optional": [],
+   "proxy": "required",
+   "credits": 0.012
+  },
+  {
+   "type": "DatadomeSliderTask",
+   "title": "DataDome slider",
+   "kind": "token",
+   "family": "datadome",
+   "status": "off",
+   "offReason": "switched off until a measured run passes",
+   "required": [
+    "websiteURL",
+    "proxy"
+   ],
+   "oneOf": [],
+   "optional": [],
    "proxy": "required",
    "credits": 0.012
   }

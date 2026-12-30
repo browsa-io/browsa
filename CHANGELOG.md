@@ -2,6 +2,12 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## `@browsa/mcp` 0.31.0, 2026-12-30
+
+- Changed: the bundled captcha type catalogue is refreshed to the live API: 57 types, 48 live (was 34 live). Newly known with no network: `PrivateCaptchaTask`, `TrustCaptchaTask`, `CaptchaEuTask` (each with its ProxyLess variant), `CaptchaFoxTask` (and ProxyLess), `IconCaptchaTask`, `GeeTestWordTask`, `ProsopoImageTask`, `ProsopoSlideTask`, `FunCaptchaClassification`, `ArCaptchaTask`. Online the server already read the live list; this matters offline and with `BROWSA_CAPTCHA_CATALOGUE=bundled`.
+- The `browsa` SDKs stay 0.29.0: their task type lists already name every live type.
+- No breaking change.
+
 ## `@browsa/mcp` 0.30.0, 2026-12-30
 
 - New: `fetch_page` takes `max_age` (seconds, 0 to 172800): a repeat read of the same URL with the same options may be answered from a saved copy, and the answer says how old it is. Without it the page is read fresh.
