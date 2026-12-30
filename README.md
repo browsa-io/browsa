@@ -98,7 +98,7 @@ Everything below is live and uses the same API key and the same credits.
 We publish what we measured, the date, and what failed.
 
 - **Bot-protected pages:** 78 of 86 attempts passed on 43 protected pages (2 tries each, default settings, 2026-12-29), median 5.7 s. The 8 misses are listed by site on [browsa.io/scrape](https://browsa.io/scrape).
-- **Captchas:** 57 types on the live list. Each row on [browsa.io/captcha](https://browsa.io/captcha) shows its solve count out of tries, its median time and its price; live data at [captcha.browsa.io/types](https://captcha.browsa.io/types).
+- **Captchas:** 48 types live. Each row on [browsa.io/captcha](https://browsa.io/captcha) shows its solve count out of tries, its median time and its price; live data at [captcha.browsa.io/types](https://captcha.browsa.io/types).
 - **Fingerprint and other checks:** [browsa.io/benchmarks](https://browsa.io/benchmarks).
 - **Uptime:** [browsa.io/status](https://browsa.io/status).
 
