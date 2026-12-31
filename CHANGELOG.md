@@ -2,6 +2,14 @@
 
 Covers npm `browsa`, PyPI `browsa` and npm `@browsa/mcp`. The two `browsa` SDKs share a version number; `@browsa/mcp` has its own. A heading that names packages covers only those. The integrations keep their own changelogs: [langchain-browsa](integrations/langchain-browsa/CHANGELOG.md), [crewai-browsa](integrations/crewai-browsa/CHANGELOG.md), [n8n-nodes-browsa](integrations/n8n-nodes-browsa/CHANGELOG.md).
 
+## 0.30.0 (npm `browsa` and PyPI `browsa`) and `@browsa/mcp` 0.32.0, 2026-12-31
+
+- npm `browsa` CLI: `browsa fetch` takes `--scroll N` (0 to 20) and prints `scrolled: N` to stderr.
+- Docs: `fingerprintSeed` / `fingerprint_seed` now also works on Windows, macOS and Android (Chrome family; the Firefox family stays Linux only). Docstrings, READMEs and the `@browsa/mcp` argument descriptions say so.
+- npm and PyPI `browsa`: `scrape` takes `scroll` (0 to 20 windows to scroll before the read) and the answer has `scrolled`. `select` rules can take `regex`, `number` and `fields`. TypeScript types `select`, `selected`, `scroll` and `scrolled` (`SelectRule`, `SelectedValue`).
+- `@browsa/mcp`: `fetch_page` takes `scroll`, and the answer says how many windows were scrolled.
+- No breaking change.
+
 ## `@browsa/mcp` 0.31.0, 2026-12-30
 
 - Changed: the bundled captcha type catalogue is refreshed to the live API: 57 types, 48 live (was 34 live). Newly known with no network: `PrivateCaptchaTask`, `TrustCaptchaTask`, `CaptchaEuTask` (each with its ProxyLess variant), `CaptchaFoxTask` (and ProxyLess), `IconCaptchaTask`, `GeeTestWordTask`, `ProsopoImageTask`, `ProsopoSlideTask`, `FunCaptchaClassification`, `ArCaptchaTask`. Online the server already read the live list; this matters offline and with `BROWSA_CAPTCHA_CATALOGUE=bundled`.

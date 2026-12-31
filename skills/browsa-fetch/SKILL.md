@@ -27,7 +27,7 @@ Stop and tell the user if the key is missing (they create one at https://app.bro
 npx -y browsa fetch "https://example.com/page" --format markdown
 ```
 
-Flags: `--format markdown|html|text`, `--wait-ms N` (extra wait for late content), `--wait-until fixed|load|stable`, `--wait-for SELECTOR`, `--out FILE` (write to a file instead of stdout), `--json` (machine-readable result with status fields).
+Flags: `--format markdown|html|text`, `--wait-ms N` (extra wait for late content), `--wait-until fixed|load|stable`, `--wait-for SELECTOR`, `--scroll N` (0-20 windows to scroll before the read, for endless lists), `--out FILE` (write to a file instead of stdout), `--json` (machine-readable result with status fields).
 
 Quote the URL. Fetch one URL per call, and only URLs the user gave or that come from the task.
 

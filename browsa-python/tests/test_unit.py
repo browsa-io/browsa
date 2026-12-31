@@ -1157,6 +1157,17 @@ def test_scrape_and_extract_send_page_ready_waits():
     assert c._t.calls[2][2] == {"url": "https://x"}
 
 
+def test_scrape_passes_scroll_and_select_through():
+    from browsa import Client
+    c = Client(api_key="agt_live_test")
+    c._t = _RecordingTransport({"url": "https://x", "scrolled": 3, "selected": {"rows": [{"n": 74700, "id": None}]}})
+    select = {"rows": {"selector": ".row", "all": True,
+                       "fields": {"n": {"selector": ".n", "number": True}, "id": {"selector": "a", "regex": "id=([0-9]+)"}}}}
+    out = c.scrape("https://x", scroll=5, select=select)
+    assert c._t.calls[0][2] == {"url": "https://x", "scroll": 5, "select": select}
+    assert out["scrolled"] == 3 and out["selected"]["rows"][0]["n"] == 74700
+
+
 def test_scrape_sends_proxy_network_none():
     from browsa import Client
     c = Client(api_key="agt_live_test")

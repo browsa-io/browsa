@@ -125,7 +125,7 @@ export const profileTools = [
         startup: STARTUP,
         extensions: EXTENSIONS,
         ...SETTING_FIELDS,
-        fingerprint_seed: { type: "integer", minimum: 1, description: "A seed from generate_fingerprints or verified_fingerprint: the browser wears that fingerprint's graphics card, screen, CPU cores and memory. Linux, Chrome family only; not with screen resolution, cores or device memory." },
+        fingerprint_seed: { type: "integer", minimum: 1, description: "Same seed, same machine. Linux: a seed from generate_fingerprints or verified_fingerprint. Windows, macOS, Android: any seed. Firefox family: Linux only. Not with screen resolution, cores or device memory." },
         initial_url: { type: "string", description: "The page the first browser opens on." },
         status_label: STATUS_LABEL,
         storage_mode: STORAGE_MODE,

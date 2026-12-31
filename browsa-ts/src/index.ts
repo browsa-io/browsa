@@ -203,6 +203,24 @@ export interface QuickProfileOptions {
   profileId?: string;
 }
 
+/** A `select` rule: a value read with a CSS selector from the page's final HTML. A plain string in `select` is a selector (the first match's text). */
+export interface SelectRule {
+  selector: string;
+  /** "text" (default), "html" or an attribute's name such as "href". */
+  attr?: string;
+  /** Every match, as a list. */
+  all?: boolean;
+  /** RE2 pattern run on the value: the first capture group, or the whole match. null when it does not match. */
+  regex?: string;
+  /** The first number in the value as a number ("74.7K" is 74700). Applied after `regex`. */
+  number?: boolean;
+  /** Rules read inside each matched element, one level deep. Not with `attr`, `regex` or `number`. */
+  fields?: Record<string, string | Omit<SelectRule, "fields">>;
+}
+
+/** One value of `selected`. */
+export type SelectedValue = string | number | null | { [name: string]: SelectedValue } | SelectedValue[];
+
 /** The `ready` object on a quick response that used any wait field. */
 export interface QuickReady {
   mode: string;
@@ -402,6 +420,10 @@ export interface ScrapeData {
 }
 
 export interface ScrapeFields {
+  /** Only with `select`: the same names. */
+  selected?: Record<string, SelectedValue>;
+  /** Only with `scroll`, when the page was scrolled: the windows scrolled. */
+  scrolled?: number;
   data?: ScrapeData;
   /** The data was over 2 MB and the largest parts were left out. */
   data_truncated?: boolean;
@@ -1735,7 +1757,7 @@ export interface CreateProfileOptions {
   deviceMemory?: number;
   /** The same as `deviceMemory`, under the API name. */
   device_memory?: number;
-  /** A number from `generateFingerprints()` or `verifiedFingerprint()`: the browser wears the graphics card, screen, CPU cores and memory of that fingerprint, and a saved profile keeps them. Linux and the Chrome family only; cannot be combined with `screenResolution`, `cores` or `deviceMemory`. 400 INVALID_FINGERPRINT_SEED, FINGERPRINT_SEED_UNSUPPORTED or FINGERPRINT_SEED_CONFLICT. */
+  /** 1 to 2^53: the same seed gives the same machine, and a saved profile keeps it. On Linux, a number from `generateFingerprints()` or `verifiedFingerprint()`; on Windows, macOS and Android any seed works. The Firefox family takes it on Linux only. Cannot be combined with `screenResolution`, `cores` or `deviceMemory`. 400 INVALID_FINGERPRINT_SEED, FINGERPRINT_SEED_UNSUPPORTED or FINGERPRINT_SEED_CONFLICT. */
   fingerprintSeed?: number;
   geolocationMode?: string; geolocationData?: string;
   mediaDevicesMode?: string; portScanProtection?: string;
@@ -3846,7 +3868,7 @@ export class Client {
    * A sign-in page is `blocked` with `challenge.kind` "login_required", and a
    * page with no content has `error_code` "EMPTY_PAGE"; neither is charged.
    */
-  async scrape(url: string, opts: QuickWaitOptions & QuickProfileOptions & { proxy?: { network?: "none" | "auto" | "datacenter" | "residential"; country?: string }; async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady; pdf?: string; pdf_bytes?: Uint8Array } & ScrapeFields> {
+  async scrape(url: string, opts: QuickWaitOptions & QuickProfileOptions & { proxy?: { network?: "none" | "auto" | "datacenter" | "residential"; country?: string }; select?: Record<string, string | SelectRule>; /** 0-20: windows scrolled before the read, for lists that load more on scroll. */ scroll?: number; async?: boolean; idempotencyKey?: string; [k: string]: any } = {}): Promise<Record<string, any> & WithCostUsd & { ready?: QuickReady; pdf?: string; pdf_bytes?: Uint8Array } & ScrapeFields> {
     const { async: isAsync, idempotencyKey, profileId, ...rest } = opts;
     if (profileId != null) (rest as any).agent_id = profileId;
     const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
@@ -3949,7 +3971,7 @@ export class Client {
     cores?: number;
     /** Memory in GB a page reads: 4, 8, 16 or 32. Not for macOS or the Firefox family. */
     deviceMemory?: number;
-    /** A number from `generateFingerprints()` or `verifiedFingerprint()`: the browser wears the graphics card, screen, CPU cores and memory of that fingerprint, and a saved profile keeps them. Linux and the Chrome family only; cannot be combined with `screenResolution`, `cores` or `deviceMemory`. 400 INVALID_FINGERPRINT_SEED, FINGERPRINT_SEED_UNSUPPORTED or FINGERPRINT_SEED_CONFLICT. */
+    /** 1 to 2^53: the same seed gives the same machine, and a saved profile keeps it. On Linux, a number from `generateFingerprints()` or `verifiedFingerprint()`; on Windows, macOS and Android any seed works. The Firefox family takes it on Linux only. Cannot be combined with `screenResolution`, `cores` or `deviceMemory`. 400 INVALID_FINGERPRINT_SEED, FINGERPRINT_SEED_UNSUPPORTED or FINGERPRINT_SEED_CONFLICT. */
     fingerprintSeed?: number;
     geolocationMode?: string; geolocationData?: string;
     mediaDevicesMode?: string; portScanProtection?: string;

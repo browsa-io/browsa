@@ -1,7 +1,7 @@
 # browsa fetch options
 
 ```bash
-npx -y browsa fetch <url> [--format markdown|html|text] [--wait-ms N] [--out FILE] [--json]
+npx -y browsa fetch <url> [--format markdown|html|text] [--wait-ms N] [--scroll N] [--out FILE] [--json]
 ```
 
 ## Examples
@@ -12,6 +12,9 @@ npx -y browsa fetch "https://example.com" --format markdown
 
 # A slow page: wait 5 seconds for late content
 npx -y browsa fetch "https://example.com/app" --format markdown --wait-ms 5000
+
+# An endless list: scroll 5 windows (0-20) before the read
+npx -y browsa fetch "https://example.com/feed" --format markdown --scroll 5
 
 # Save to a file, then read only what you need
 npx -y browsa fetch "https://example.com/long" --format markdown --out long.md

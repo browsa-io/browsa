@@ -109,7 +109,7 @@ Every browser object has `kind` (`"profile"` or `"temporary"`); a saved profile 
 
 **Phone identity.** `createAgent({ osType: "android" })` and `createProfile({ osType: "android" })` give a browser that presents itself as Chrome on a real Android phone: one of 9 models drawn automatically (Android 13 to 15), touch input, phone screen. A saved profile keeps its phone. Chrome family only (the Firefox family answers 400), `screenResolution` does not apply, the model cannot be chosen, and it is a phone browser: it does not run Android apps.
 
-Real-device fingerprints are included with browser usage. Every new browser wears an identity that reads as a real device on Linux, Mac, Windows and Android (phone). A saved Windows profile made before 2026-12-25 21:57 UTC keeps its older identity until you call `upgradeProfileIdentity(id)` (close its browser first); the new identity applies at its next launch, and `identity_upgrade_available` on the profile says when the call would succeed. Refusals throw `ProfileError` with `NOT_WINDOWS`, `NOT_CHROME_FAMILY`, `ALREADY_CURRENT` or `SESSION_OPEN`. Pass a seed from `generateFingerprints()` or `verifiedFingerprint()` as `fingerprintSeed` to `createAgent()` or `createProfile()` and the browser wears that fingerprint's graphics card, screen, CPU cores and memory (a saved profile keeps them); Linux and the Chrome family only, not with `screenResolution`, `cores` or `deviceMemory` (400 `INVALID_FINGERPRINT_SEED`, `FINGERPRINT_SEED_UNSUPPORTED` or `FINGERPRINT_SEED_CONFLICT`). `fingerprintChecks()` shows what was measured on the live browser engine; `generateFingerprints()` and `verifiedFingerprint()` hand out Linux fingerprints (Windows, Mac and Android phone identities are applied at launch).
+Real-device fingerprints are included with browser usage. Every new browser wears an identity that reads as a real device on Linux, Mac, Windows and Android (phone). A saved Windows profile made before 2026-12-25 21:57 UTC keeps its older identity until you call `upgradeProfileIdentity(id)` (close its browser first); the new identity applies at its next launch, and `identity_upgrade_available` on the profile says when the call would succeed. Refusals throw `ProfileError` with `NOT_WINDOWS`, `NOT_CHROME_FAMILY`, `ALREADY_CURRENT` or `SESSION_OPEN`. Pass `fingerprintSeed` to `createAgent()` or `createProfile()` and the same seed gives the same machine (a saved profile keeps it). On Linux, use a seed from `generateFingerprints()` or `verifiedFingerprint()` and the browser wears that fingerprint's graphics card, screen, CPU cores and memory; on Windows, macOS and Android any seed works. The Firefox family takes a seed on Linux only. Not with `screenResolution`, `cores` or `deviceMemory` (400 `INVALID_FINGERPRINT_SEED`, `FINGERPRINT_SEED_UNSUPPORTED` or `FINGERPRINT_SEED_CONFLICT`). `fingerprintChecks()` shows what was measured on the live browser engine; `generateFingerprints()` and `verifiedFingerprint()` hand out Linux fingerprints (Windows, Mac and Android phone identities are applied at launch).
 
 ## Captcha hand-off
 
@@ -242,7 +242,7 @@ browsa browser get <id>
 browsa browser stop <id>
 ```
 
-`fetch` takes `--format markdown|html|text` (default `markdown`). Failures print one line to stderr and exit non-zero.
+`fetch` takes `--format markdown|html|text|data` (default `markdown`) and `--scroll N` (0 to 20 windows to scroll before the read, for endless lists; prints `scrolled: N` to stderr). Failures print one line to stderr and exit non-zero.
 
 ## Robots
 
@@ -372,6 +372,18 @@ console.log(page.data?.json_ld);
 ```
 
 `formats: ["data"]` returns the JSON a page embeds (JSON-LD, Next.js, Nuxt, app state) as `page.data`, without a model; `data_truncated` says it was cut at 2 MB. A scrape costs $0.001 a page, or $0.005 when a browser on a residential address read it, data included (`proxy_data: "included"`). A sign-in page (`blocked`, `challenge.kind: "login_required"`) and a page with no content (`error_code: "EMPTY_PAGE"`) are free.
+
+## Lists and named fields
+
+```ts
+const list = await c.scrape("https://example.com/search?q=lamp", {
+  scroll: 5,
+  select: { items: { selector: ".item", all: true, fields: { name: "h2", price: { selector: ".price", number: true } } } },
+});
+console.log(list.selected?.items, list.scrolled);
+```
+
+`scroll` (0 to 20) scrolls the page up to that many windows before it is read, for lists that load more on scroll; `scrolled` in the answer is the windows scrolled. A `select` rule can also take `regex`, `number` and `fields` (one level of nested rules).
 
 ## Computer actions, PDF and HAR
 

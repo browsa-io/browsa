@@ -209,6 +209,19 @@ test("fetch sends --wait-until and --wait-for", async () => {
   });
 });
 
+test("fetch sends --scroll and reports scrolled on stderr", async () => {
+  await withRecordingMock((m, p) => (m === "POST" && p === "/v1/quick/scrape" ? { url: "https://e.x/", markdown: "# Hi", scrolled: 3 } : null), async (base, calls) => {
+    const { stdout, stderr } = await cliEnv(base, "fetch", "https://e.x/", "--scroll", "5");
+    assert.deepEqual(calls[0].body, { url: "https://e.x/", formats: ["markdown"], scroll: 5 });
+    assert.equal(stdout, "# Hi\n");
+    assert.match(stderr, /scrolled: 3/);
+    for (const bad of [["--scroll"], ["--scroll", "21"], ["--scroll", "-1"], ["--scroll", "1.5"], ["--scroll", "x"]]) {
+      assert.equal((await fails(base, "fetch", "https://e.x/", ...bad)).code, 2, bad.join(" "));
+    }
+    assert.equal(calls.length, 1);
+  });
+});
+
 test("fetch --out writes a file and --json prints the response", async () => {
   const { mkdtempSync, readFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");

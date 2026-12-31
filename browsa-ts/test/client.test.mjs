@@ -291,6 +291,26 @@ test("scrape sends the page-ready waits as snake_case and returns ready", async 
   assert.equal(r.ready.deadline_hit, false);
 });
 
+test("scrape sends scroll and select as given and returns scrolled and selected", async () => {
+  let captured = null;
+  const c = new Client({
+    apiKey: "agt_live_test",
+    fetch: mockFetch({
+      "POST /v1/quick/scrape": async (_u, init) => {
+        captured = JSON.parse(init.body);
+        return new Response(JSON.stringify({ url: "https://x", scrolled: 3, selected: { rows: [{ n: 74700 }] } }), {
+          status: 200, headers: { "content-type": "application/json" },
+        });
+      },
+    }),
+  });
+  const select = { rows: { selector: ".row", all: true, fields: { n: { selector: ".n", number: true } } } };
+  const r = await c.scrape("https://x", { scroll: 5, select });
+  assert.deepEqual(captured, { url: "https://x", scroll: 5, select });
+  assert.equal(r.scrolled, 3);
+  assert.deepEqual(r.selected, { rows: [{ n: 74700 }] });
+});
+
 test("scrape sends proxy network none as given", async () => {
   let captured = null;
   const c = new Client({

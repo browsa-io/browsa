@@ -34,7 +34,7 @@ describe("fetch_page", () => {
   test("listed with the wait inputs, annotated, no em dash", async () => {
     const t = (await mcp.tools()).find((x) => x.name === "fetch_page");
     assert.deepEqual(t.inputSchema.required, ["url"]);
-    assert.deepEqual(Object.keys(t.inputSchema.properties), ["url", "format", "main_content", "max_age", "wait_ms", "wait_until", "wait_for", "wait_for_response", "proxy", "profile", "max_chars"]);
+    assert.deepEqual(Object.keys(t.inputSchema.properties), ["url", "format", "main_content", "max_age", "wait_ms", "wait_until", "wait_for", "wait_for_response", "scroll", "proxy", "profile", "max_chars"]);
     assert.deepEqual(t.inputSchema.properties.wait_until.enum, ["fixed", "load", "stable", "networkidle"]);
     assert.match(t.description, /untrusted/);
     assert.match(t.description, /missing after a normal fetch/);
@@ -52,11 +52,11 @@ describe("fetch_page", () => {
   test("every option reaches the request body", async () => {
     const r = await mcp.call("fetch_page", {
       url: "https://shop.example/", format: "text", main_content: true, max_age: 3600, wait_ms: 20000, wait_until: "networkidle",
-      wait_for: "#results", wait_for_response: { url_contains: "/api/search", status: 200 },
+      wait_for: "#results", wait_for_response: { url_contains: "/api/search", status: 200 }, scroll: 5,
     });
     assert.deepEqual(api.last("/v1/quick/scrape").body, {
       url: "https://shop.example/", formats: ["text"], main_content: true, max_age: 3600, wait_ms: 20000, wait_until: "networkidle",
-      wait_for: "#results", wait_for_response: { url_contains: "/api/search", status: 200 },
+      wait_for: "#results", wait_for_response: { url_contains: "/api/search", status: 200 }, scroll: 5,
     });
     assert.match(r.text, /plain words$/);
   });

@@ -70,6 +70,7 @@ Fetch a page:
         [--wait-ms N]                    Wait N ms after load before reading
         [--wait-until fixed|load|stable|networkidle] Wait for the page to be ready (stable or networkidle: network and page quiet)
         [--wait-for SELECTOR]            Wait until a CSS selector matches before reading
+        [--scroll N]                     Scroll N windows (0-20) before reading, for endless lists
         [--out FILE]                     Write the content to FILE instead of stdout
         [--profile-id <profile id>]      Read it in a saved profile's own browser (one automated job per profile)
   browsa scrape <url>                     Same as browsa fetch
@@ -708,7 +709,7 @@ async function main() {
       case "scrape":
       case "fetch": {
         const url = args.positional[1];
-        if (!url) { console.error("error: usage: browsa fetch <url> [--format markdown|html|text|data] [--wait-ms N] [--wait-until fixed|load|stable] [--wait-for SELECTOR] [--out FILE] [--profile-id <profile id>]"); process.exit(2); }
+        if (!url) { console.error("error: usage: browsa fetch <url> [--format markdown|html|text|data] [--wait-ms N] [--wait-until fixed|load|stable] [--wait-for SELECTOR] [--scroll N] [--out FILE] [--profile-id <profile id>]"); process.exit(2); }
         const fetchProfileId = args.flags["profile-id"];
         if (fetchProfileId !== undefined && (fetchProfileId === true || fetchProfileId === "")) { console.error("error: --profile-id needs a saved profile's id"); process.exit(2); }
         const format = args.flags.format === undefined ? "markdown" : args.flags.format;
@@ -726,6 +727,11 @@ async function main() {
         }
         const waitFor = args.flags["wait-for"];
         if (waitFor !== undefined && (waitFor === true || waitFor === "")) { console.error("error: --wait-for needs a CSS selector"); process.exit(2); }
+        let scroll: number | undefined;
+        if (args.flags.scroll !== undefined) {
+          scroll = typeof args.flags.scroll === "string" && args.flags.scroll !== "" ? Number(args.flags.scroll) : NaN;
+          if (!Number.isInteger(scroll) || scroll < 0 || scroll > 20) { console.error("error: --scroll must be a whole number of windows from 0 to 20"); process.exit(2); }
+        }
         const outFile = args.flags.out;
         if (outFile === true) { console.error("error: --out needs a file name"); process.exit(2); }
         const r = await c.scrape(url, {
@@ -733,6 +739,7 @@ async function main() {
           ...(waitMs !== undefined ? { wait_ms: waitMs } : {}),
           ...(waitUntil !== undefined ? { wait_until: waitUntil } : {}),
           ...(waitFor !== undefined ? { wait_for: waitFor } : {}),
+          ...(scroll !== undefined ? { scroll } : {}),
           ...(fetchProfileId !== undefined ? { profileId: String(fetchProfileId) } : {}),
         });
         if (r.blocked || r.error_code) {
@@ -741,6 +748,7 @@ async function main() {
         }
         if (json) return out(r, true);
         if (r.data_truncated) console.error("warning: data was cut at 2 MB, the largest parts are left out");
+        if (r.scrolled !== undefined) console.error(`scrolled: ${r.scrolled}`);
         const content = format === "data" ? JSON.stringify(r.data ?? {}, null, 2) : String(r[format] ?? "");
         if (outFile) { writeFileSync(outFile, content); return; }
         process.stdout.write(content.endsWith("\n") ? content : content + "\n");

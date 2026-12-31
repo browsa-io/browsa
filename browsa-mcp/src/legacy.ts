@@ -214,7 +214,7 @@ export const legacyTools = [
         os_type: { type: "string", description: "Operating system the browser presents, e.g. \"macos\", \"windows\", \"android\" (Chrome on a real Android phone, one of 9 models; Chrome family only, ignores screen resolution, no Android apps)." },
         engine: { type: "string", enum: ["chrome", "firefox"], description: "\"chrome\" (default): the Chrome family, driven over CDP. \"firefox\": the Firefox family, no CDP: the answer has one socket address for the matching automation client instead of cdp_http. The operating systems it can present are in limits (engine_features). This tool only returns the socket address; MCP tools that drive the page over CDP need the Chrome family." },
         captcha: { type: "string", enum: ["auto", "off"], description: "\"auto\" (default): Browsa solves a captcha widget in this browser by itself while you drive it, charged per solve. \"off\": it never touches the browser." },
-        fingerprint_seed: { type: "integer", minimum: 1, description: "A seed from generate_fingerprints or verified_fingerprint: the browser wears that fingerprint's graphics card, screen, CPU cores and memory. Linux, Chrome family only; not with screen resolution, cores or device memory." },
+        fingerprint_seed: { type: "integer", minimum: 1, description: "Same seed, same machine. Linux: a seed from generate_fingerprints or verified_fingerprint. Windows, macOS, Android: any seed. Firefox family: Linux only. Not with screen resolution, cores or device memory." },
         match_exit: { type: "boolean", description: "true: timezone and languages stay automatic and follow the exit at every launch." },
         profile_id: {
           type: "string",

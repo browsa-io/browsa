@@ -1753,6 +1753,14 @@ class Client:
             **opts: country, wait_ms, screenshot, etc. — see API docs.
                     ``proxy={"network": "none"}`` keeps Browsa's own address
                     only and never uses residential.
+                    ``scroll`` (0-20) scrolls up to that many windows before
+                    the read, for lists that load more on scroll; the
+                    answer's ``scrolled`` is the windows scrolled.
+                    ``select`` maps names to a CSS selector or to a rule
+                    ``{"selector", "attr", "all", "regex", "number",
+                    "fields"}``; ``fields`` nests rules one level. The values
+                    come back in ``selected``: str, None, number, dict, or a
+                    list of those.
 
         With ``formats=["pdf"]`` the answer keeps the API's base64 ``pdf``
         and adds ``pdf_bytes``: the decoded file as ``bytes`` (at most 20 MB;
